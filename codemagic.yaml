@@ -1,0 +1,74 @@
+# Codemagic CI configuration for the customized VLC-iOS build
+# Produces an UNSIGNED .ipa (sign it locally with Sideloadly).
+#
+# Usage:
+#   codemagic.io -> add app (suitor23/vlc-ios) -> project type "iOS App (Xcode project)"
+#   -> build configuration: codemagic.yaml -> start build with workflow "ios-unsigned"
+
+workflows:
+  ios-unsigned:
+    name: VLC-iOS unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+      cocoapods: default
+      vars:
+        XCODE_WORKSPACE: "VLC.xcworkspace"
+        XCODE_SCHEME: "VLC-iOS-no-watch"
+    scripts:
+      - name: Show toolchain
+        script: |
+          xcodebuild -version
+          xcodebuild -showsdks | tail -n 5
+          pod --version
+      - name: Install CocoaPods dependencies
+        script: |
+          set -e
+          pod install --repo-update
+      - name: Resolve SwiftPM packages (VLCKit)
+        script: |
+          set -e
+          xcodebuild -resolvePackageDependencies \
+            -workspace "$XCODE_WORKSPACE" \
+            -scheme "$XCODE_SCHEME" || true
+      - name: Build VLC-iOS (unsigned)
+        script: |
+          set -eo pipefail
+          xcodebuild -workspace "$XCODE_WORKSPACE" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build | tail -n 400
+      - name: Package unsigned IPA
+        script: |
+          set -e
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found"
+            find build/Build/Products -maxdepth 2 -name "*.app" || true
+            exit 1
+          fi
+          echo "App bundle: $APP_PATH"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry VLC-iOS-unsigned.ipa Payload
+          ls -lh VLC-iOS-unsigned.ipa
+    artifacts:
+      - VLC-iOS-unsigned.ipa
+      - build/Build/Products/Release-iphoneos/*.app/*.dSYM
+    publishing:
+      email:
+        recipients:
+          - 51192379+suitor23@users.noreply.github.com
+        notify:
+          success: true
+          failure: true
