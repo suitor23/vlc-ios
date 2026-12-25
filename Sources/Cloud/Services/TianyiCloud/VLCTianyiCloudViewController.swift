@@ -99,7 +99,7 @@ final class VLCTianyiCloudViewController: VLCCloudStorageTableViewController {
             let subtitle = file.size > 0 ? ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file) : ""
             cell.subtitleLabel?.text = subtitle
             cell.folderTitleLabel?.isHidden = true
-            cell.downloadButton?.isHidden = !(file.name as NSString).isSupportedFormat
+            cell.downloadButton?.isHidden = !(file.name as NSString).isSupportedFormat()
             if file.isVideoFile {
                 cell.thumbnailView?.image = UIImage(named: "movie")
             } else if file.isAudioFile {
