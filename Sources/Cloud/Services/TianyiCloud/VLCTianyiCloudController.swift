@@ -181,7 +181,8 @@ final class VLCTianyiCloudController: VLCCloudStorageController {
     }
 
     private func listFiles(folderId: String, allowRefresh: Bool) {
-        var components = URLComponents(string: VLCTianyiCloudController.apiURL + "/person/file/listFiles.action")
+        // Personal cloud endpoints have NO "/person/file" prefix (only family cloud uses "/family/file/...").
+        var components = URLComponents(string: VLCTianyiCloudController.apiURL + "/listFiles.action")
         components?.queryItems = [
             URLQueryItem(name: "folderId", value: folderId),
             URLQueryItem(name: "fileType", value: "0"),
@@ -319,7 +320,7 @@ final class VLCTianyiCloudController: VLCCloudStorageController {
     }
 
     private func fetchDownloadLink(for file: VLCTianyiCloudFile, completion: @escaping (URL?) -> Void) {
-        var components = URLComponents(string: VLCTianyiCloudController.apiURL + "/person/file/getFileDownloadUrl.action")
+        var components = URLComponents(string: VLCTianyiCloudController.apiURL + "/getFileDownloadUrl.action")
         components?.queryItems = [
             URLQueryItem(name: "fileId", value: file.fileId),
             URLQueryItem(name: "dt", value: "3"),
