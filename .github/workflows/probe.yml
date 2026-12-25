@@ -22,3 +22,23 @@ jobs:
           echo "macos runner OK"
           sw_vers
           xcodebuild -version
+
+  macos26:
+    name: macOS 26 probe
+    runs-on: macos-26
+    steps:
+      - name: Echo
+        run: |
+          echo "macos-26 runner OK"
+          sw_vers
+          xcodebuild -version
+
+  macos15:
+    name: macOS 15 probe
+    runs-on: macos-15
+    steps:
+      - name: Echo
+        run: |
+          echo "macos-15 runner OK"
+          sw_vers
+          xcodebuild -version
