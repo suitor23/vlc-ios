@@ -52,7 +52,7 @@
 #define kVLCSettingSubtitlesInBlackBarsDefaultValue @YES
 #define kVLCSubtitlesCacheFolderName @"cached-subtitles"
 #define kVLCSettingTextEncoding @"subsdec-encoding"
-#define kVLCSettingTextEncodingDefaultValue @"Windows-1252"
+#define kVLCSettingTextEncodingDefaultValue @"GB18030"
 #define kVLCSettingStretchAudio @"audio-time-stretch"
 #define kVLCSettingStretchAudioOnValue @"1"
 #define kVLCSettingStretchAudioOffValue @"0"

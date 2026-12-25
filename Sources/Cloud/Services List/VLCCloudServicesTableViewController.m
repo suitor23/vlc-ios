@@ -31,6 +31,8 @@
 @property (nonatomic) VLCBoxTableViewController *boxTableViewController;
 @property (nonatomic) VLCOneDriveTableViewController *oneDriveTableViewController;
 @property (nonatomic) VLCPCloudViewController *pcloudTableViewController;
+@property (nonatomic) VLCBaiduNetdiskViewController *baiduTableViewController;
+@property (nonatomic) VLCTianyiCloudViewController *tianyiTableViewController;
 @end
 
 @implementation VLCCloudServicesTableViewController
@@ -50,6 +52,8 @@
     self.boxTableViewController = [[VLCBoxTableViewController alloc] initWithNibName:@"VLCCloudStorageTableViewController" bundle:nil];
     self.oneDriveTableViewController = [[VLCOneDriveTableViewController alloc] initWithNibName:@"VLCCloudStorageTableViewController" bundle:nil];
     self.pcloudTableViewController = [[VLCPCloudViewController alloc] initWithNibName:@"VLCCloudStorageTableViewController" bundle:nil];
+    self.baiduTableViewController = [[VLCBaiduNetdiskViewController alloc] initWithNibName:@"VLCCloudStorageTableViewController" bundle:nil];
+    self.tianyiTableViewController = [[VLCTianyiCloudViewController alloc] initWithNibName:@"VLCCloudStorageTableViewController" bundle:nil];
 
     self.title = NSLocalizedString(@"CLOUD_SERVICES", @"");
 }
@@ -85,7 +89,7 @@
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
-    return 6;
+    return 8;
 }
 
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath
@@ -152,6 +156,26 @@
             break;
         }
         case 5: {
+            // Baidu Netdisk
+            BOOL isAuthorized = [[VLCBaiduNetdiskController baiduInstance] isAuthorized];
+            cell.icon.image = [UIImage imageNamed:@"BaiduNetdiskCell"];
+            cell.cloudTitle.text = @"百度网盘";
+            cell.cloudInformation.text = isAuthorized ? NSLocalizedString(@"LOGGED_IN", "") : NSLocalizedString(@"LOGIN", "");
+            cell.cloudInformation.textColor = isAuthorized ? PresentationTheme.current.colors.orangeUI : PresentationTheme.current.colors.cellDetailTextColor;
+            cell.lonesomeCloudTitle.text = @"";
+            break;
+        }
+        case 6: {
+            // Tianyi Cloud
+            BOOL isAuthorized = [[VLCTianyiCloudController tianyiInstance] isAuthorized];
+            cell.icon.image = [UIImage imageNamed:@"TianyiCloudCell"];
+            cell.cloudTitle.text = @"天翼云盘";
+            cell.cloudInformation.text = isAuthorized ? NSLocalizedString(@"LOGGED_IN", "") : NSLocalizedString(@"LOGIN", "");
+            cell.cloudInformation.textColor = isAuthorized ? PresentationTheme.current.colors.orangeUI : PresentationTheme.current.colors.cellDetailTextColor;
+            cell.lonesomeCloudTitle.text = @"";
+            break;
+        }
+        case 7: {
             // Cloud Drives
             cell.icon.image = [UIImage imageNamed:@"iCloudCell"];
             cell.lonesomeCloudTitle.text = @"iCloud";
@@ -196,7 +220,15 @@
            // P Cloud
             [self.navigationController pushViewController:self.pcloudTableViewController animated:YES];
             break;
-        case 5: {
+        case 5:
+            // Baidu Netdisk
+            [self.navigationController pushViewController:self.baiduTableViewController animated:YES];
+            break;
+        case 6:
+            // Tianyi Cloud
+            [self.navigationController pushViewController:self.tianyiTableViewController animated:YES];
+            break;
+        case 7: {
             // iCloud
             // with a nil parameter, this method returns the first container listed in the
             // com.apple.developer.ubiquity-container-identifiers entitlement array

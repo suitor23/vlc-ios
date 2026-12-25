@@ -33,7 +33,7 @@
 #define kVLCSettingStretchAudio @"audio-time-stretch"
 #define kVLCSettingDefaultPreampLevel @"pre-amp-level"
 #define kVLCSettingTextEncoding @"subsdec-encoding"
-#define kVLCSettingTextEncodingDefaultValue @"Windows-1252"
+#define kVLCSettingTextEncodingDefaultValue @"GB18030"
 #define kVLCSettingSkipLoopFilter @"avcodec-skiploopfilter"
 #define kVLCSettingSkipLoopFilterNone @"0"
 #define kVLCSettingSkipLoopFilterNonRef @"1"

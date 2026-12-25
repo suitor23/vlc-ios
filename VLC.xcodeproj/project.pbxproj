@@ -381,6 +381,10 @@
 		7D20EA2C2D2A88D6001CE62D /* VLCPCloudViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D20EA282D2A88D6001CE62D /* VLCPCloudViewController.swift */; };
 		7D20EA2D2D2A88D6001CE62D /* VLCPCloudContentWrapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D20EA292D2A88D6001CE62D /* VLCPCloudContentWrapper.swift */; };
 		7D20EA2E2D2A88D6001CE62D /* VLCPCloudController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D20EA2A2D2A88D6001CE62D /* VLCPCloudController.swift */; };
+		b152fb4c45171582f5592117 /* VLCBaiduNetdiskController.swift in Sources */ = {isa = PBXBuildFile; fileRef = aa9999cf78d0db56a49f76b9 /* VLCBaiduNetdiskController.swift */; };
+		18bcb029cb10cf9e3bae6b84 /* VLCBaiduNetdiskViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6f0a86384ba2922eca71215c /* VLCBaiduNetdiskViewController.swift */; };
+		b1ddd15485501e6af3ebc56a /* VLCTianyiCloudController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5d773a6b433b36c1f1be4580 /* VLCTianyiCloudController.swift */; };
+		75e7b5d32799909ae3bb679f /* VLCTianyiCloudViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = c7f506d23c6e5c48208a962f /* VLCTianyiCloudViewController.swift */; };
 		7D21407F2431F3A50075E767 /* VLCPlaybackInfoSubtitlesFetcherViewController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 7D21407E2431F3A40075E767 /* VLCPlaybackInfoSubtitlesFetcherViewController.xib */; };
 		7D264A452FDFF55E00D43E6A /* PlaybackSpeedCustomHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE4D248A2E37F4BD00434D7A /* PlaybackSpeedCustomHelpers.swift */; };
 		7D274D582D2AE81C00ADDC41 /* LongPressPlaybackSpeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F47AB942C1C42FF004B630F /* LongPressPlaybackSpeedView.swift */; };
@@ -1080,6 +1084,10 @@
 		7DA514EC2EF82B63000C9995 /* VLCActivityViewControllerVendor.m in Sources */ = {isa = PBXBuildFile; fileRef = 417E68B81F321EFF00DB9BB2 /* VLCActivityViewControllerVendor.m */; };
 		7DA514ED2EF82B63000C9995 /* VLCStripeController.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D2BC9102B5A67AB00C6770B /* VLCStripeController.m */; };
 		7DA514EE2EF82B63000C9995 /* VLCPCloudController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D20EA2A2D2A88D6001CE62D /* VLCPCloudController.swift */; };
+		325d3f0e765d48c88cace3db /* VLCBaiduNetdiskController.swift in Sources */ = {isa = PBXBuildFile; fileRef = aa9999cf78d0db56a49f76b9 /* VLCBaiduNetdiskController.swift */; };
+		c086bc0a06927d9e5539838b /* VLCBaiduNetdiskViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6f0a86384ba2922eca71215c /* VLCBaiduNetdiskViewController.swift */; };
+		8eda48465d0c3e1918d37c07 /* VLCTianyiCloudController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5d773a6b433b36c1f1be4580 /* VLCTianyiCloudController.swift */; };
+		ecd2bb5ec19c54bdb2b41e94 /* VLCTianyiCloudViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = c7f506d23c6e5c48208a962f /* VLCTianyiCloudViewController.swift */; };
 		7DA514F12EF82B63000C9995 /* TabBarCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 418B144C20179C74000447AA /* TabBarCoordinator.swift */; };
 		7DA514F22EF82B63000C9995 /* VLCServerBrowsingController.m in Sources */ = {isa = PBXBuildFile; fileRef = DD3EAC081BE2192A003668DA /* VLCServerBrowsingController.m */; };
 		7DA514F32EF82B63000C9995 /* BottomTabBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91042AE2D356F7F00036D12 /* BottomTabBarController.swift */; };
@@ -2109,6 +2117,10 @@
 		7D20EA282D2A88D6001CE62D /* VLCPCloudViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VLCPCloudViewController.swift; sourceTree = "<group>"; };
 		7D20EA292D2A88D6001CE62D /* VLCPCloudContentWrapper.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VLCPCloudContentWrapper.swift; sourceTree = "<group>"; };
 		7D20EA2A2D2A88D6001CE62D /* VLCPCloudController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VLCPCloudController.swift; sourceTree = "<group>"; };
+		aa9999cf78d0db56a49f76b9 /* VLCBaiduNetdiskController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VLCBaiduNetdiskController.swift; sourceTree = "<group>"; };
+		6f0a86384ba2922eca71215c /* VLCBaiduNetdiskViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VLCBaiduNetdiskViewController.swift; sourceTree = "<group>"; };
+		5d773a6b433b36c1f1be4580 /* VLCTianyiCloudController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VLCTianyiCloudController.swift; sourceTree = "<group>"; };
+		c7f506d23c6e5c48208a962f /* VLCTianyiCloudViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VLCTianyiCloudViewController.swift; sourceTree = "<group>"; };
 		7D20EA2B2D2A88D6001CE62D /* VLCPCloudConstants.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = VLCPCloudConstants.h; sourceTree = "<group>"; };
 		7D21407E2431F3A40075E767 /* VLCPlaybackInfoSubtitlesFetcherViewController.xib */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.xib; path = VLCPlaybackInfoSubtitlesFetcherViewController.xib; sourceTree = "<group>"; };
 		7D23F3ED2AA8AA7F001FA694 /* ka */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ka; path = ka.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -3027,6 +3039,24 @@
 			);
 			path = tvOS;
 			sourceTree = "<group>";
+		};
+		5b1ed9eb1e072852be203dde /* BaiduNetdisk */ = {
+		isa = PBXGroup;
+		children = (
+			aa9999cf78d0db56a49f76b9 /* VLCBaiduNetdiskController.swift */,
+			6f0a86384ba2922eca71215c /* VLCBaiduNetdiskViewController.swift */,
+		);
+		path = BaiduNetdisk;
+		sourceTree = "<group>";
+		};
+		c3292431f30c5bae6f8e1904 /* TianyiCloud */ = {
+		isa = PBXGroup;
+		children = (
+			5d773a6b433b36c1f1be4580 /* VLCTianyiCloudController.swift */,
+			c7f506d23c6e5c48208a962f /* VLCTianyiCloudViewController.swift */,
+		);
+		path = TianyiCloud;
+		sourceTree = "<group>";
 		};
 		2289D9DD2C41B1FA005DF938 /* PCloud */ = {
 			isa = PBXGroup;
@@ -4606,6 +4636,8 @@
 			isa = PBXGroup;
 			children = (
 				2289D9DD2C41B1FA005DF938 /* PCloud */,
+				5b1ed9eb1e072852be203dde /* BaiduNetdisk */,
+				c3292431f30c5bae6f8e1904 /* TianyiCloud */,
 				7D6D2CE82A0A603F001604B3 /* OneDrive */,
 				7DC869F428CB8A4600EE99F8 /* Dropbox */,
 				7DC869F328CB8A3200EE99F8 /* Google Drive */,
@@ -6773,6 +6805,10 @@
 				417E68B91F321EFF00DB9BB2 /* VLCActivityViewControllerVendor.m in Sources */,
 				7D2BC9112B5A67AB00C6770B /* VLCStripeController.m in Sources */,
 				7D20EA2E2D2A88D6001CE62D /* VLCPCloudController.swift in Sources */,
+				b152fb4c45171582f5592117 /* VLCBaiduNetdiskController.swift in Sources */,
+				18bcb029cb10cf9e3bae6b84 /* VLCBaiduNetdiskViewController.swift in Sources */,
+				b1ddd15485501e6af3ebc56a /* VLCTianyiCloudController.swift in Sources */,
+				75e7b5d32799909ae3bb679f /* VLCTianyiCloudViewController.swift in Sources */,
 				418B144D20179C75000447AA /* TabBarCoordinator.swift in Sources */,
 				DD3EAC091BE2192A003668DA /* VLCServerBrowsingController.m in Sources */,
 				D91042AF2D356F8800036D12 /* BottomTabBarController.swift in Sources */,
@@ -7157,6 +7193,10 @@
 				7DA514EC2EF82B63000C9995 /* VLCActivityViewControllerVendor.m in Sources */,
 				7DA514ED2EF82B63000C9995 /* VLCStripeController.m in Sources */,
 				7DA514EE2EF82B63000C9995 /* VLCPCloudController.swift in Sources */,
+				325d3f0e765d48c88cace3db /* VLCBaiduNetdiskController.swift in Sources */,
+				c086bc0a06927d9e5539838b /* VLCBaiduNetdiskViewController.swift in Sources */,
+				8eda48465d0c3e1918d37c07 /* VLCTianyiCloudController.swift in Sources */,
+				ecd2bb5ec19c54bdb2b41e94 /* VLCTianyiCloudViewController.swift in Sources */,
 				7DA514F12EF82B63000C9995 /* TabBarCoordinator.swift in Sources */,
 				7DA514F22EF82B63000C9995 /* VLCServerBrowsingController.m in Sources */,
 				3218FCC02F75FC00009B6473 /* TrackSectionHeader.swift in Sources */,
@@ -8201,7 +8241,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/TopShelf/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TopShelf;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2026 VideoLAN. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -8253,7 +8293,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/TopShelf/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TopShelf;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2026 VideoLAN. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -8305,7 +8345,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/TopShelf/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TopShelf;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2026 VideoLAN. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -8888,7 +8928,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/ShareExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = VLC;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2026 VideoLAN. All rights reserved.";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -8936,7 +8976,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/ShareExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = VLC;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2026 VideoLAN. All rights reserved.";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -8984,7 +9024,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Sources/ShareExtension/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = VLC;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2026 VideoLAN. All rights reserved.";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -9296,7 +9336,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MediaLibraryWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MediaLibraryWidget;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2024 VideoLAN. All rights reserved.";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -9350,7 +9390,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MediaLibraryWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MediaLibraryWidget;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2024 VideoLAN. All rights reserved.";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -9401,7 +9441,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MediaLibraryWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MediaLibraryWidget;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 VideoLAN. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 婵?2024 VideoLAN. All rights reserved.";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

@@ -700,7 +700,7 @@
 			<key>Key</key>
 			<string>subsdec-encoding</string>
 			<key>DefaultValue</key>
-			<string>Windows-1252</string>
+			<string>GB18030</string>
 		</dict>
 		<dict>
 			<key>Type</key>
