@@ -64,11 +64,3 @@ workflows:
           ls -lh VLC-iOS-unsigned.ipa
     artifacts:
       - VLC-iOS-unsigned.ipa
-      - build/Build/Products/Release-iphoneos/*.app/*.dSYM
-    publishing:
-      email:
-        recipients:
-          - 51192379+suitor23@users.noreply.github.com
-        notify:
-          success: true
-          failure: true
