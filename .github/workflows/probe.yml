@@ -1,0 +1,24 @@
+name: Runner Probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ubuntu:
+    name: Ubuntu probe
+    runs-on: ubuntu-latest
+    steps:
+      - name: Echo
+        run: |
+          echo "ubuntu runner OK"
+          uname -a
+
+  macos:
+    name: macOS probe
+    runs-on: macos-latest
+    steps:
+      - name: Echo
+        run: |
+          echo "macos runner OK"
+          sw_vers
+          xcodebuild -version
