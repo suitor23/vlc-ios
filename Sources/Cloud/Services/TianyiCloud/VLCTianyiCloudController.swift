@@ -589,7 +589,7 @@ final class VLCTianyiCloudLoginFlow: NSObject {
             // The delegate captured the Location of the last 302 it saw. On the
             // login page URL the parameters are on the query string.
             var candidateURL: URL? = firstHopDelegate.lastRedirectURL
-            if let direct = (response as? HTTPURLResponse)?.url, direct?.absoluteString.contains("lt=") == true {
+            if let direct = (response as? HTTPURLResponse)?.url, direct.absoluteString.contains("lt=") {
                 candidateURL = direct
             }
             // If we were not redirected (shouldn't happen), fall back to page scraping.
