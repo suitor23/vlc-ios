@@ -500,6 +500,20 @@ final class VLCTianyiCloudController: VLCCloudStorageController {
     }
 }
 
+// MARK: - Redirect reader
+
+/// Stops after each redirect hop so the Location header can be inspected.
+private final class VLCTianyiRedirectReader: NSObject, URLSessionDelegate {
+    var lastRedirectURL: URL?
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        lastRedirectURL = request.url
+        // Follow the redirect chain; the LAST value captured before the final
+        // 200 page is the login-page URL that carries lt/reqId.
+        completionHandler(request)
+    }
+}
+
 // MARK: - QR login flow
 
 final class VLCTianyiCloudLoginFlow: NSObject {
@@ -546,7 +560,9 @@ final class VLCTianyiCloudLoginFlow: NSObject {
         cancelled = true
     }
 
-    // Step 1: unifyLoginForPC -> lt, reqId, paramId
+    // Step 1: unifyLoginForPC -> 302 unifyAccountLogin -> 302 login page URL carrying lt/reqId.
+    // Auto-redirect hides the intermediate Location header, so use a dedicated
+    // session whose delegate stops after the FIRST redirect and reads Location.
     private func fetchLoginParameters(completion: @escaping (Bool, String?) -> Void) {
         var components = URLComponents(string: VLCTianyiCloudController.webURL + "/api/portal/unifyLoginForPC.action")
         components?.queryItems = [
@@ -559,28 +575,48 @@ final class VLCTianyiCloudLoginFlow: NSObject {
             completion(false, nil)
             return
         }
-        let task = urlSession.dataTask(with: url) { data, response, error in
-            guard error == nil, let data = data else {
+        var request = URLRequest(url: url)
+        request.setValue(VLCTianyiCloudController.browserUserAgent, forHTTPHeaderField: "User-Agent")
+        let firstHopDelegate = VLCTianyiRedirectReader()
+        let redirectSession = URLSession(configuration: .ephemeral, delegate: firstHopDelegate, delegateQueue: nil)
+        let task = redirectSession.dataTask(with: request) { [weak self] data, response, error in
+            defer { redirectSession.finishTasksAndInvalidate() }
+            guard let self = self else { return }
+            guard error == nil else {
                 completion(false, "网络错误")
                 return
             }
-            let body = String(data: data, encoding: .utf8) ?? ""
-            let finalURL = (response as? HTTPURLResponse)?.url
+            // The delegate captured the Location of the last 302 it saw. On the
+            // login page URL the parameters are on the query string.
+            var candidateURL: URL? = firstHopDelegate.lastRedirectURL
+            if let direct = (response as? HTTPURLResponse)?.url, direct?.absoluteString.contains("lt=") == true {
+                candidateURL = direct
+            }
+            // If we were not redirected (shouldn't happen), fall back to page scraping.
+            let body = String(data: data ?? Data(), encoding: .utf8) ?? ""
             var ltValue = ""
             var reqIdValue = ""
             var paramIdValue = ""
-            if let queryItems = finalURL.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }) {
-                for item in queryItems {
-                    if item.name == "lt" { ltValue = item.value ?? "" }
-                    if item.name == "reqId" { reqIdValue = item.value ?? "" }
+            var encryptUrlValue = ""
+            if let url = candidateURL, let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems {
+                for item in items {
+                    switch item.name {
+                    case "lt": ltValue = item.value ?? ""
+                    case "reqId": reqIdValue = item.value ?? ""
+                    case "paramId": paramIdValue = item.value ?? ""
+                    case "encryptUrl": encryptUrlValue = item.value ?? ""
+                    default: break
+                    }
                 }
+                self.refererString = url.absoluteString
             }
             if ltValue.isEmpty || reqIdValue.isEmpty {
                 ltValue = self.match(body, pattern: "lt = \"(.+?)\"") ?? ""
                 reqIdValue = self.match(body, pattern: "reqId = \"(.+?)\"") ?? ""
-            }
-            if paramIdValue.isEmpty {
                 paramIdValue = self.match(body, pattern: "paramId = \"(.+?)\"") ?? ""
+            }
+            if !encryptUrlValue.isEmpty {
+                // The login page is the new SPA variant; keep the full URL as Referer including encryptUrl.
             }
             guard !ltValue.isEmpty, !reqIdValue.isEmpty else {
                 completion(false, "无法获取登录参数")
@@ -589,7 +625,6 @@ final class VLCTianyiCloudLoginFlow: NSObject {
             self.lt = ltValue
             self.reqId = reqIdValue
             self.paramId = paramIdValue
-            self.refererString = finalURL?.absoluteString ?? VLCTianyiCloudController.authURL
             if paramIdValue.isEmpty {
                 self.fetchParamId { success in
                     completion(success, success ? nil : "无法获取登录配置")
@@ -638,6 +673,7 @@ final class VLCTianyiCloudLoginFlow: NSObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue(VLCTianyiCloudController.browserUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(reqId, forHTTPHeaderField: "REQID")
         request.setValue(lt, forHTTPHeaderField: "lt")
         request.setValue(VLCTianyiCloudController.userFinger, forHTTPHeaderField: "user-finger")
@@ -674,6 +710,7 @@ final class VLCTianyiCloudLoginFlow: NSObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue(VLCTianyiCloudController.browserUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(reqId, forHTTPHeaderField: "REQID")
         request.setValue(lt, forHTTPHeaderField: "lt")
         request.setValue(VLCTianyiCloudController.userFinger, forHTTPHeaderField: "user-finger")
