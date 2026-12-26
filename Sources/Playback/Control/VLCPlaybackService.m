@@ -132,6 +132,10 @@ static const NSInteger kVLCPreampLevelMinimum = -12;
     BOOL _pendingSubtitleSlaveSelection;
     BOOL _needsMediaListSave;
     BOOL _needsInitialPlayback;
+
+    /* URL of the media we already auto-attached local subtitles for, so that
+     * pausing/resuming does not attach the same files again. Reset on open. */
+    NSString *_autoSubtitleAttachedIdentifier;
 }
 
 #if !TARGET_OS_WATCH
@@ -140,7 +144,112 @@ static const NSInteger kVLCPreampLevelMinimum = -12;
 @property (atomic) id<VLCPictureInPictureMediaControlling> mediaController;
 #endif
 
+- (void)autoAttachLocalSubtitlesIfNeeded;
+
 @end
+
+#pragma mark - local subtitle name matching
+
+/* Extensions libvlc accepts as subtitle slaves (see SLAVE_SPU_EXTENSIONS). */
+static BOOL VLCIsSubtitleExtension(NSString *extension)
+{
+    static NSSet<NSString *> *extensions;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        extensions = [NSSet setWithArray:@[
+            @"aqt", @"ass", @"cdg", @"dks", @"idx", @"jss",
+            @"mpl2", @"mpsub", @"pjs", @"psb", @"rt", @"sami", @"sbv",
+            @"scc", @"smi", @"srt", @"ssa", @"stl", @"sub",
+            @"tt", @"ttml", @"usf", @"vtt", @"webvtt"
+        ]];
+    });
+    return extension.length > 0 && [extensions containsObject:extension];
+}
+
+/* Tokens accepted after the video name: language, script or encoding markers,
+ * e.g. "zh", "zh-Hans", "chs", "繁体", "gbk". It is an explicit allow-list on
+ * purpose: descriptive words such as "GBK繁体" must NOT qualify, otherwise we
+ * would fall back to libvlc's behaviour of attaching unrelated subtitles. */
+static NSSet<NSString *> *VLCLanguageTokens(void)
+{
+    static NSSet<NSString *> *tokens;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSString *iso639_1 =
+            @"aa af am ar as ay az ba be bg bi bn bo br ca co cs cy da de dz el en eo es et eu"
+            @" fa fi fj fo fr fy ga gd gl gn gu ha he hi hr hu hy ia id ie ik is it iu ja jv ka"
+            @" kk kl km kn ko ks ku ky la lb ln lo lt lv mg mi mk ml mn mr ms mt my na ne nl no"
+            @" oc om or pa pl ps pt qu rm rn ro ru rw sa sd sg si sk sl sm sn so sq sr ss st su"
+            @" sv sw ta te tg th ti tk tl tn to tr ts tt ug uk ur uz vi vo wo xh yi yo za zh zu";
+        NSString *iso639_2 =
+            @"chi zho eng jpn kor fre fra ger deu spa rus ita por ara tha vie ind may msa hin"
+            @" tur dut nld pol swe dan fin nor cze ces hun gre ell heb ukr rum ron slo slk bul"
+            @" hrv srp slv lit lav est per fas urd ben tam tel mal kan guj pan mar nep sin khm"
+            @" lao mya kat hye aze kaz uzb mon bod uig cmn yue nan";
+        NSString *markers =
+            @"chs cht cn tw hk mo sg hans hant zhhans zhhant"
+            @" forced sdh cc default full normal"
+            @" gbk gb2312 big5 utf8 utf-8 ansi";
+        NSString *cjk =
+            @"简体 繁体 简中 繁中 中字 中文 双语 中英 英中 简繁 字幕 粤语 国语 英语 日语 韩语";
+        NSString *joined = [[@[iso639_1, iso639_2, markers, cjk] componentsJoinedByString:@" "] lowercaseString];
+        NSMutableSet<NSString *> *set = [NSMutableSet set];
+        for (NSString *piece in [joined componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
+            if (piece.length > 0) {
+                [set addObject:piece];
+            }
+        }
+        tokens = [set copy];
+    });
+    return tokens;
+}
+
+typedef NS_ENUM(NSInteger, VLCSubtitleNameMatch) {
+    VLCSubtitleNameMatchNone = 0,
+    VLCSubtitleNameMatchLanguageSuffix = 1,
+    VLCSubtitleNameMatchExact = 2,
+};
+
+static BOOL VLCIsNameSeparator(unichar character)
+{
+    return character == '.' || character == '_' || character == '-' ||
+           character == ' ' || character == (unichar)0x3000 || character == (unichar)0xFF0D;
+}
+
+static VLCSubtitleNameMatch VLCEvaluateSubtitleName(NSString *subtitleStem, NSString *videoBase)
+{
+    if (subtitleStem.length == 0 || videoBase.length == 0) {
+        return VLCSubtitleNameMatchNone;
+    }
+    if ([subtitleStem compare:videoBase options:NSCaseInsensitiveSearch] == NSOrderedSame) {
+        return VLCSubtitleNameMatchExact;
+    }
+    if (subtitleStem.length <= videoBase.length) {
+        return VLCSubtitleNameMatchNone;
+    }
+    NSString *prefix = [subtitleStem substringToIndex:videoBase.length];
+    if ([prefix compare:videoBase options:NSCaseInsensitiveSearch] != NSOrderedSame) {
+        return VLCSubtitleNameMatchNone;
+    }
+    if (!VLCIsNameSeparator([subtitleStem characterAtIndex:videoBase.length])) {
+        return VLCSubtitleNameMatchNone;
+    }
+    NSString *tail = [subtitleStem substringFromIndex:videoBase.length];
+    NSArray<NSString *> *pieces = [tail componentsSeparatedByCharactersInSet:
+        [NSCharacterSet characterSetWithCharactersInString:@"._- &+\u3000\uFF0D"]];
+    NSSet<NSString *> *tokens = VLCLanguageTokens();
+    BOOL sawToken = NO;
+    for (NSString *piece in pieces) {
+        if (piece.length == 0) {
+            continue;
+        }
+        sawToken = YES;
+        if (![tokens containsObject:piece.lowercaseString]) {
+            return VLCSubtitleNameMatchNone;
+        }
+    }
+    return sawToken ? VLCSubtitleNameMatchLanguageSuffix : VLCSubtitleNameMatchNone;
+}
 
 @implementation VLCPlaybackService
 
@@ -249,6 +358,90 @@ static const NSInteger kVLCPreampLevelMinimum = -12;
 {
     if ([_mediaPlayer addPlaybackSlave:subtitleURL type:VLCMediaPlaybackSlaveTypeSubtitle enforce:YES] == 0) {
         _pendingSubtitleSlaveSelection = YES;
+    }
+}
+
+/* Attach subtitles sitting next to a local media file, but only when their name
+ * is the video name itself or the video name followed by language/script/
+ * encoding markers. libvlc's own directory scan is disabled through
+ * --sub-autodetect-fuzzy=0 (see _setupPlayer) because it also picks
+ * up loosely related names such as "movie-GBK繁体.srt". */
+- (void)autoAttachLocalSubtitlesIfNeeded
+{
+    NSURL *mediaURL = _mediaPlayer.media.url;
+    if (mediaURL == nil || !mediaURL.isFileURL) {
+        return;
+    }
+    /* An explicitly chosen subtitle (deep link, share sheet, "add subtitle file")
+     * always wins over name matching. */
+    if (_pathToExternalSubtitlesFile.length > 0) {
+        return;
+    }
+    NSString *identifier = mediaURL.absoluteString;
+    if (identifier.length == 0 || [_autoSubtitleAttachedIdentifier isEqualToString:identifier]) {
+        return;
+    }
+
+    NSArray<NSURL *> *children = [[NSFileManager defaultManager] contentsOfDirectoryAtURL:[mediaURL URLByDeletingLastPathComponent]
+                                                              includingPropertiesForKeys:nil
+                                                                                 options:NSDirectoryEnumerationSkipsHiddenFiles
+                                                                                   error:nil];
+    if (children.count == 0) {
+        return;
+    }
+
+    NSString *videoBase = [[mediaURL.lastPathComponent stringByDeletingPathExtension]
+        stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (videoBase.length == 0) {
+        return;
+    }
+
+    NSMutableArray<NSURL *> *languageMatches = [NSMutableArray array];
+    NSMutableArray<NSURL *> *exactMatches = [NSMutableArray array];
+
+    for (NSURL *child in children) {
+        if ([child isEqual:mediaURL] || !VLCIsSubtitleExtension(child.pathExtension.lowercaseString)) {
+            continue;
+        }
+        NSString *stem = [[child.lastPathComponent stringByDeletingPathExtension]
+            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        switch (VLCEvaluateSubtitleName(stem, videoBase)) {
+            case VLCSubtitleNameMatchExact:
+                [exactMatches addObject:child];
+                break;
+            case VLCSubtitleNameMatchLanguageSuffix:
+                [languageMatches addObject:child];
+                break;
+            default:
+                break;
+        }
+    }
+
+    if (languageMatches.count == 0 && exactMatches.count == 0) {
+        return;
+    }
+
+    NSComparator byPath = ^NSComparisonResult(id lhs, id rhs) {
+        return [[(NSURL *)lhs path] compare:[(NSURL *)rhs path] options:NSCaseInsensitiveSearch];
+    };
+    [languageMatches sortUsingComparator:byPath];
+    [exactMatches sortUsingComparator:byPath];
+
+    /* libvlc selects the most recently added track, so the exact match goes
+     * last: that is the track the user expects to see by default. */
+    NSMutableArray<NSURL *> *ordered = [NSMutableArray arrayWithArray:languageMatches];
+    [ordered addObjectsFromArray:exactMatches];
+
+    BOOL attached = NO;
+    for (NSURL *subtitleURL in ordered) {
+        if ([_mediaPlayer addPlaybackSlave:subtitleURL type:VLCMediaPlaybackSlaveTypeSubtitle enforce:YES] == 0) {
+            _pendingSubtitleSlaveSelection = YES;
+            attached = YES;
+        }
+    }
+
+    if (attached) {
+        _autoSubtitleAttachedIdentifier = identifier;
     }
 }
 
@@ -435,6 +628,10 @@ static const NSInteger kVLCPreampLevelMinimum = -12;
         [libVLCOptions addObject:[NSString stringWithFormat:@"--%@=0", kVLCSettingSubtitlesInBlackBars]];
     }
 #endif
+
+    /* Local subtitles are matched by -autoAttachLocalSubtitlesIfNeeded instead of
+     * libvlc's fuzzy directory scan, which attaches loosely related files too. */
+    [libVLCOptions addObject:@"--sub-autodetect-fuzzy=0"];
 
     /* the options are only applied when the player is created, so recreate it
      * if they changed since then, e.g. after a setting was toggled */
@@ -1239,6 +1436,7 @@ static const NSInteger kVLCPreampLevelMinimum = -12;
                 self->_needsInitialPlayback = NO;
                 self->_openedMedia = self->_mediaPlayer.media;
                 self->_pendingSubtitleSlaveSelection = NO;
+                self->_autoSubtitleAttachedIdentifier = nil;
 
                 /* attach delegate */
                 self->_mediaPlayer.media.delegate = self;
@@ -1274,6 +1472,7 @@ static const NSInteger kVLCPreampLevelMinimum = -12;
 
             case VLCMediaPlayerStatePlaying: {
                 APLog(@"%s: playing", __func__);
+                [self autoAttachLocalSubtitlesIfNeeded];
                 [[NSNotificationCenter defaultCenter] postNotificationName:VLCPlaybackServicePlaybackDidResume object:self];
 #if TARGET_OS_IOS
                 [self saveMediaForWidget];
