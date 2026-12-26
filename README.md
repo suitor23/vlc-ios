@@ -139,6 +139,8 @@ open VLC.xcworkspace
 4. 未接入收藏夹（favorite）与缩略图，网盘条目不参与 `file://` 形式的收藏深链。
 5. 天翼云盘仅个人云；百度网盘仅个人网盘。
 6. 自签安装 7 天需重签。
+7. **CarPlay 在自签版不可用**：工程本身带 CarPlay 场景（`Resources/iOS/Info.plist` 的 `CPTemplateApplicationSceneSessionRoleApplication`）与 `com.apple.developer.carplay-audio` 权限（`Resources/iOS/VLC.entitlements`），但该权限属 Apple 受限授权，需付费开发者账号在后台申请获批；Sideloadly 用免费 Apple ID 签出的描述文件不包含它，CI 也以 `CODE_SIGN_ENTITLEMENTS=""` 构建未签名包，因此侧载版 App 不会出现在车机 CarPlay 中——手机/iPad 端功能不受影响。
+   若日后拿到付费证书并获批该权限，签名时需**保留** `Resources/iOS/VLC.entitlements`（不要传空的 `CODE_SIGN_ENTITLEMENTS`），CarPlay 才会恢复。
 
 ---
 
