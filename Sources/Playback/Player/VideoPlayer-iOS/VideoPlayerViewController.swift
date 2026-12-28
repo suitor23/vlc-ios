@@ -190,23 +190,6 @@ class VideoPlayerViewController: PlayerViewController {
 
     private var delayViewHideTimer: Timer?
 
-    private var subtitleDebugTimer: Timer?
-
-    /// Plain frame-based label used when neither the overlay nor an alert is
-    /// visible: diagnostics must reach the user no matter what.
-    private lazy var subtitleDebugLabel: UILabel = {
-        let label = UILabel()
-        label.backgroundColor = UIColor.red.withAlphaComponent(0.88)
-        label.textColor = .white
-        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        label.numberOfLines = 0
-        label.textAlignment = .left
-        label.layer.cornerRadius = 6
-        label.layer.masksToBounds = true
-        label.isHidden = true
-        return label
-    }()
-
     private var delayView: PlaybackDelayView? {
         return overlayCardView as? PlaybackDelayView
     }
@@ -890,61 +873,6 @@ class VideoPlayerViewController: PlayerViewController {
     @objc private func toggleAutoSubtitleTranslation() {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
-        showSubtitleDebugLabel()
-        /* When the switch is on but recognition is impossible, explain why in
-         * an alert so the feature never looks dead. */
-        if autoSubtitleSession.shouldExplain {
-            showAutoSubtitleDiagnostics()
-        }
-    }
-
-    /// Shows a live diagnostic panel for ~12 seconds, refreshing every second
-    /// so the whole start-up sequence (permission → capture → buffers → text)
-    /// can be observed from a single tap.
-    private func showSubtitleDebugLabel() {
-        if subtitleDebugLabel.superview == nil {
-            view.addSubview(subtitleDebugLabel)
-        }
-        subtitleDebugTimer?.invalidate()
-        var remaining = 12
-        updateSubtitleDebugLabel()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self = self else {
-                return
-            }
-            remaining -= 1
-            if remaining <= 0 {
-                self.subtitleDebugTimer?.invalidate()
-                self.subtitleDebugTimer = nil
-                self.subtitleDebugLabel.isHidden = true
-                return
-            }
-            self.updateSubtitleDebugLabel()
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        subtitleDebugTimer = timer
-    }
-
-    private func updateSubtitleDebugLabel() {
-        subtitleDebugLabel.text = autoSubtitleSession.debugSummary()
-        let maxWidth = max(view.bounds.width - 32, 200)
-        let target = subtitleDebugLabel.sizeThatFits(CGSize(width: maxWidth - 16,
-                                                           height: .greatestFiniteMagnitude))
-        let height = min(target.height + 12, view.bounds.height - 80)
-        subtitleDebugLabel.frame = CGRect(x: 16,
-                                          y: view.bounds.midY - height / 2,
-                                          width: maxWidth,
-                                          height: height)
-        subtitleDebugLabel.isHidden = false
-        view.bringSubviewToFront(subtitleDebugLabel)
-    }
-
-    private func showAutoSubtitleDiagnostics() {
-        let alert = UIAlertController(title: "字幕诊断",
-                                      message: autoSubtitleSession.debugSummary(),
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "好", style: .default))
-        present(alert, animated: true)
     }
 
     private func updateAutoSubtitleButton() {
