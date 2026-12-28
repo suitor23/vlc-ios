@@ -164,9 +164,11 @@ class VideoPlayerViewController: PlayerViewController {
     private lazy var autoSubtitleSession: VLCAutoSubtitleSession = {
         let session = VLCAutoSubtitleSession(overlay: autoSubtitleOverlay)
         session.timeProvider = { [weak self] in
-            guard let self = self, let time = self.playbackService.playedTime() else {
+            guard let self = self else {
                 return 0
             }
+            /* playedTime() returns a non-optional VLCTime; its .value is NSNumber?. */
+            let time = self.playbackService.playedTime()
             return (time.value?.doubleValue ?? 0) / 1000.0
         }
         session.mediaURLProvider = { [weak self] in
