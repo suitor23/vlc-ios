@@ -572,6 +572,8 @@ final class VLCAutoSubtitleSession {
     private var asrCutOffset = 0
     private var asrTranslateOK = 0
     private var asrTranslateFail = 0
+    private var captureRetryTimer: Timer?
+    private var captureRetryCount = 0
     private var speechPermission: Bool?
     private var speechPermissionAsked = false
     private var asrUnavailable = false
@@ -659,7 +661,7 @@ final class VLCAutoSubtitleSession {
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
             lines.append("翻译：成功 \(asrTranslateOK) 句 / 失败 \(asrTranslateFail) 次")
         }
-        return lines.joined(separator: "\n") + "\n版本：v9"
+        return lines.joined(separator: "\n") + "\n版本：v10"
     }
 
     /// True when translation is switched on but cannot work at all, so the UI
@@ -847,7 +849,24 @@ final class VLCAutoSubtitleSession {
             self?.asrTranscriber?.append(pcm)
         }
         capture.onStatus = { [weak self] status in
-            self?.asrStatus = status
+            guard let self = self else {
+                return
+            }
+            self.asrStatus = status
+            if status == "音频采集中" {
+                self.captureRetryCount = 0
+            } else if status.contains("失败") {
+                /* The singleton recorder is busy or refused; stop, drop this
+                 * object and try again after a short delay. */
+                self.audioCapture?.stop()
+                self.audioCapture = nil
+                if self.captureRetryCount < 6 {
+                    self.captureRetryCount += 1
+                    self.scheduleCaptureRetry()
+                } else {
+                    self.asrUnavailable = true
+                }
+            }
         }
         guard capture.isAvailable else {
             asrUnavailable = true
@@ -857,6 +876,23 @@ final class VLCAutoSubtitleSession {
         audioCapture = capture
         asrTranscriber?.start()
         capture.start()
+    }
+
+    private func scheduleCaptureRetry() {
+        captureRetryTimer?.invalidate()
+        let timer = Timer(timeInterval: 2.5, repeats: false) { [weak self] _ in
+            guard let self = self else {
+                return
+            }
+            self.captureRetryTimer = nil
+            guard self.isEnabled, self.state == .unavailable,
+                  !self.asrUnavailable, !self.asrSuppressed else {
+                return
+            }
+            self.startSpeechPipeline()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        captureRetryTimer = timer
     }
 
     private func ensureTranscriber() {
@@ -962,6 +998,9 @@ final class VLCAutoSubtitleSession {
     }
 
     private func teardownSpeech() {
+        captureRetryTimer?.invalidate()
+        captureRetryTimer = nil
+        captureRetryCount = 0
         audioCapture?.stop()
         audioCapture = nil
         asrTranscriber?.stop()

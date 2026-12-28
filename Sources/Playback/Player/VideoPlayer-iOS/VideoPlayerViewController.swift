@@ -904,7 +904,6 @@ class VideoPlayerViewController: PlayerViewController {
     @objc private func toggleAutoSubtitleTranslation() {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
-        autoSubtitleSession.flashStatusHint()
         showSubtitleDebugLabel()
         /* Brief red flash proves the tap reached this handler at all. */
         autoSubtitleButton.backgroundColor = .systemRed

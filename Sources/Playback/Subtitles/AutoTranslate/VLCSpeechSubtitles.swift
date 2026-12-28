@@ -27,7 +27,13 @@ final class VLCAppAudioCapture {
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onStatus: ((String) -> Void)?
 
+    /* RPScreenRecorder is a process-wide singleton and its start/stop calls
+     * are asynchronous: starting while a stop is still in flight fails with
+     * "attempting to start recording while already recording". The flags and
+     * the pending-start queue keep this object sane across quick toggles. */
     private var isCapturing = false
+    private var isStopping = false
+    private var pendingStart = false
 
     var isAvailable: Bool {
         RPScreenRecorder.shared().isAvailable
@@ -39,7 +45,13 @@ final class VLCAppAudioCapture {
             report("设备不支持音频采集")
             return
         }
-        guard !isCapturing else {
+        if isCapturing {
+            report("音频采集中")
+            return
+        }
+        if isStopping {
+            pendingStart = true
+            report("等待上次采集结束…")
             return
         }
         recorder.isMicrophoneEnabled = false
@@ -77,11 +89,22 @@ final class VLCAppAudioCapture {
     }
 
     func stop() {
-        guard isCapturing else {
+        guard isCapturing || isStopping else {
             return
         }
+        isStopping = true
         isCapturing = false
-        RPScreenRecorder.shared().stopCapture { _ in }
+        pendingStart = false
+        RPScreenRecorder.shared().stopCapture { [weak self] _ in
+            guard let self = self else {
+                return
+            }
+            self.isStopping = false
+            if self.pendingStart {
+                self.pendingStart = false
+                self.start()
+            }
+        }
     }
 
     private func report(_ text: String) {
