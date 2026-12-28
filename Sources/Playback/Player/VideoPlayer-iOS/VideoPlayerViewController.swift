@@ -167,7 +167,7 @@ class VideoPlayerViewController: PlayerViewController {
             guard let self = self, let time = self.playbackService.playedTime() else {
                 return 0
             }
-            return time.value.doubleValue / 1000.0
+            return (time.value?.doubleValue ?? 0) / 1000.0
         }
         session.mediaURLProvider = { [weak self] in
             self?.playbackService.currentlyPlayingMedia?.url
