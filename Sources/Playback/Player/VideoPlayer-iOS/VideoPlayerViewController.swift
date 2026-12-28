@@ -186,9 +186,12 @@ class VideoPlayerViewController: PlayerViewController {
         button.setImage(UIImage(systemName: "character.bubble"), for: .normal)
         button.accessibilityLabel = NSLocalizedString("Translated subtitles", comment: "")
         button.addTarget(self, action: #selector(toggleAutoSubtitleTranslation), for: .touchUpInside)
-        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(showAutoSubtitleDiagnostics(_:)))
-        longPress.minimumPressDuration = 0.6
-        button.addGestureRecognizer(longPress)
+        /* A long press on the bubble would fight the player's own long-press
+         * speed-up gesture, so diagnostics use a double tap instead. */
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(showAutoSubtitleDiagnostics(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.cancelsTouchesInView = false
+        button.addGestureRecognizer(doubleTap)
         return button
     }()
 
@@ -879,10 +882,10 @@ class VideoPlayerViewController: PlayerViewController {
         autoSubtitleSession.flashStatusHint()
     }
 
-    /// Long press: show the pipeline state in a system alert, so diagnosis is
+    /// Double tap: show the pipeline state in a system alert, so diagnosis is
     /// possible even when the in-player overlay is not visible.
-    @objc private func showAutoSubtitleDiagnostics(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else {
+    @objc private func showAutoSubtitleDiagnostics(_ gesture: UIGestureRecognizer) {
+        guard gesture.state == .ended else {
             return
         }
         let alert = UIAlertController(title: "字幕诊断",
