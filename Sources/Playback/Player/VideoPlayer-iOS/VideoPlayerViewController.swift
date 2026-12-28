@@ -182,7 +182,7 @@ class VideoPlayerViewController: PlayerViewController {
         button.translatesAutoresizingMaskIntoConstraints = false
         button.tintColor = .white
         button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
-        button.layer.cornerRadius = 18
+        button.layer.cornerRadius = 22
         button.setImage(UIImage(systemName: "character.bubble"), for: .normal)
         button.accessibilityLabel = NSLocalizedString("Translated subtitles", comment: "")
         button.addTarget(self, action: #selector(toggleAutoSubtitleTranslation), for: .touchUpInside)
@@ -192,6 +192,23 @@ class VideoPlayerViewController: PlayerViewController {
     }()
 
     private var delayViewHideTimer: Timer?
+
+    private var subtitleDebugTimer: Timer?
+
+    /// Plain frame-based label used when neither the overlay nor an alert is
+    /// visible: diagnostics must reach the user no matter what.
+    private lazy var subtitleDebugLabel: UILabel = {
+        let label = UILabel()
+        label.backgroundColor = UIColor.red.withAlphaComponent(0.88)
+        label.textColor = .white
+        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        label.numberOfLines = 0
+        label.textAlignment = .left
+        label.layer.cornerRadius = 6
+        label.layer.masksToBounds = true
+        label.isHidden = true
+        return label
+    }()
 
     private var delayView: PlaybackDelayView? {
         return overlayCardView as? PlaybackDelayView
@@ -865,8 +882,8 @@ class VideoPlayerViewController: PlayerViewController {
             autoSubtitleOverlay.bottomAnchor.constraint(equalTo: videoAreaLayoutGuide.bottomAnchor, constant: -bottomOffset),
             autoSubtitleButton.trailingAnchor.constraint(equalTo: videoAreaLayoutGuide.trailingAnchor, constant: -12),
             autoSubtitleButton.centerYAnchor.constraint(equalTo: videoAreaLayoutGuide.centerYAnchor, constant: 40),
-            autoSubtitleButton.widthAnchor.constraint(equalToConstant: 36),
-            autoSubtitleButton.heightAnchor.constraint(equalToConstant: 36)
+            autoSubtitleButton.widthAnchor.constraint(equalToConstant: 44),
+            autoSubtitleButton.heightAnchor.constraint(equalToConstant: 44)
         ])
     }
 
@@ -876,11 +893,40 @@ class VideoPlayerViewController: PlayerViewController {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
         autoSubtitleSession.flashStatusHint()
+        showSubtitleDebugLabel(autoSubtitleSession.debugSummary())
+        /* Brief red flash proves the tap reached this handler at all. */
+        autoSubtitleButton.backgroundColor = .systemRed
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.updateAutoSubtitleButton()
+        }
         /* When the switch is on but translation is impossible, explain why in
          * an alert so the feature never looks dead. */
         if autoSubtitleSession.shouldExplain {
             showAutoSubtitleDiagnostics()
         }
+    }
+
+    private func showSubtitleDebugLabel(_ text: String) {
+        if subtitleDebugLabel.superview == nil {
+            view.addSubview(subtitleDebugLabel)
+        }
+        subtitleDebugLabel.text = text
+        let maxWidth = max(view.bounds.width - 32, 200)
+        let target = subtitleDebugLabel.sizeThatFits(CGSize(width: maxWidth - 16,
+                                                           height: .greatestFiniteMagnitude))
+        let height = min(target.height + 12, view.bounds.height - 80)
+        subtitleDebugLabel.frame = CGRect(x: 16,
+                                          y: view.bounds.midY - height / 2,
+                                          width: maxWidth,
+                                          height: height)
+        subtitleDebugLabel.isHidden = false
+        view.bringSubviewToFront(subtitleDebugLabel)
+        subtitleDebugTimer?.invalidate()
+        let timer = Timer(timeInterval: 10, repeats: false) { [weak self] _ in
+            self?.subtitleDebugLabel.isHidden = true
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        subtitleDebugTimer = timer
     }
 
     private func showAutoSubtitleDiagnostics() {

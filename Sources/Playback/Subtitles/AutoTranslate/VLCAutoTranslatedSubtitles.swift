@@ -640,7 +640,7 @@ final class VLCAutoSubtitleSession {
             }
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
         }
-        return lines.joined(separator: "\n") + "\n版本：v5"
+        return lines.joined(separator: "\n") + "\n版本：v6"
     }
 
     /// True when translation is switched on but cannot work at all, so the UI
