@@ -25,7 +25,8 @@ struct VLCSubtitleCue {
 final class VLCAutoSubtitleLoader {
 
     private static let englishMarkers: Set<String> = [
-        "en", "eng", "english", "en-us", "en-gb", "en_us", "en_gb", "eng-us", "eng-gb"
+        "en", "eng", "english", "en-us", "en-gb", "en_us", "en_gb", "eng-us", "eng-gb",
+        "us", "uk", "gb", "usa"
     ]
 
     private static let chineseMarkers: Set<String> = [
@@ -34,8 +35,9 @@ final class VLCAutoSubtitleLoader {
     ]
 
     /// Finds the subtitle file that belongs to `videoURL` and is English.
-    /// Files named "<video>.zh.srt" and friends are rejected so that a Chinese
-    /// subtitle is never used as translation input.
+    /// Supports .srt and .vtt (YouTube captions). Files named "<video>.zh.srt"
+    /// and friends are rejected so that a Chinese subtitle is never used as
+    /// translation input.
     static func englishSubtitleURL(for videoURL: URL) -> URL? {
         guard videoURL.isFileURL else {
             return nil
@@ -55,7 +57,7 @@ final class VLCAutoSubtitleLoader {
         var exactMatch: URL?
         var markerMatch: URL?
 
-        for item in items where item.pathExtension.lowercased() == "srt" {
+        for item in items where ["srt", "vtt"].contains(item.pathExtension.lowercased()) {
             let stem = item.deletingPathExtension().lastPathComponent
             let lowerStem = stem.lowercased()
             if lowerStem == lowerBase {
@@ -72,7 +74,9 @@ final class VLCAutoSubtitleLoader {
             let tokens = rest
                 .trimmingCharacters(in: CharacterSet(charactersIn: "._- "))
                 .split(whereSeparator: { "._- &+".contains($0) })
-                .map { String($0) }
+                /* Re-downloads often carry a trailing "(1)" duplicate marker. */
+                .map { String($0).replacingOccurrences(of: "\\(\\d+\\)$", with: "", options: .regularExpression) }
+                .filter { !$0.isEmpty }
             guard !tokens.isEmpty else {
                 continue
             }
@@ -651,7 +655,7 @@ final class VLCAutoSubtitleSession {
             lines.append("已收音频缓冲：\(asrFedBuffers)")
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
         }
-        return lines.joined(separator: "\n") + "\n版本：v7"
+        return lines.joined(separator: "\n") + "\n版本：v8"
     }
 
     /// True when translation is switched on but cannot work at all, so the UI

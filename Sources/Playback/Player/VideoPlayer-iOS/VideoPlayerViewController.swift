@@ -905,7 +905,7 @@ class VideoPlayerViewController: PlayerViewController {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
         autoSubtitleSession.flashStatusHint()
-        showSubtitleDebugLabel(autoSubtitleSession.debugSummary())
+        showSubtitleDebugLabel()
         /* Brief red flash proves the tap reached this handler at all. */
         autoSubtitleButton.backgroundColor = .systemRed
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -918,11 +918,35 @@ class VideoPlayerViewController: PlayerViewController {
         }
     }
 
-    private func showSubtitleDebugLabel(_ text: String) {
+    /// Shows a live diagnostic panel for ~12 seconds, refreshing every second
+    /// so the whole start-up sequence (permission → capture → buffers → text)
+    /// can be observed from a single tap.
+    private func showSubtitleDebugLabel() {
         if subtitleDebugLabel.superview == nil {
             view.addSubview(subtitleDebugLabel)
         }
-        subtitleDebugLabel.text = text
+        subtitleDebugTimer?.invalidate()
+        var remaining = 12
+        updateSubtitleDebugLabel()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self = self else {
+                return
+            }
+            remaining -= 1
+            if remaining <= 0 {
+                self.subtitleDebugTimer?.invalidate()
+                self.subtitleDebugTimer = nil
+                self.subtitleDebugLabel.isHidden = true
+                return
+            }
+            self.updateSubtitleDebugLabel()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        subtitleDebugTimer = timer
+    }
+
+    private func updateSubtitleDebugLabel() {
+        subtitleDebugLabel.text = autoSubtitleSession.debugSummary()
         let maxWidth = max(view.bounds.width - 32, 200)
         let target = subtitleDebugLabel.sizeThatFits(CGSize(width: maxWidth - 16,
                                                            height: .greatestFiniteMagnitude))
@@ -933,12 +957,6 @@ class VideoPlayerViewController: PlayerViewController {
                                           height: height)
         subtitleDebugLabel.isHidden = false
         view.bringSubviewToFront(subtitleDebugLabel)
-        subtitleDebugTimer?.invalidate()
-        let timer = Timer(timeInterval: 10, repeats: false) { [weak self] _ in
-            self?.subtitleDebugLabel.isHidden = true
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        subtitleDebugTimer = timer
     }
 
     private func showAutoSubtitleDiagnostics() {
