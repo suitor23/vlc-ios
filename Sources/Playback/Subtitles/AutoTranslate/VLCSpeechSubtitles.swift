@@ -114,6 +114,12 @@ final class VLCContinuousSpeechTranscriber: NSObject, SFSpeechRecognizerDelegate
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var isRestartScheduled = false
+    private var generation = 0
+    private var consecutiveErrors = 0
+    private let pcmFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                          sampleRate: 16000,
+                                          channels: 1,
+                                          interleaved: false)
 
     /// Live transcription of everything recognized so far (grows over time).
     var onText: ((String) -> Void)?
@@ -140,7 +146,9 @@ final class VLCContinuousSpeechTranscriber: NSObject, SFSpeechRecognizerDelegate
         guard let recognizer = recognizer else {
             return false
         }
-        return recognizer.isAvailable && recognizer.supportsOnDeviceRecognition
+        /* On-device recognition needs no network, so isAvailable (which also
+         * reflects service/Siri state) is deliberately not required here. */
+        return recognizer.supportsOnDeviceRecognition
     }
 
     func start() {
@@ -149,26 +157,36 @@ final class VLCContinuousSpeechTranscriber: NSObject, SFSpeechRecognizerDelegate
             onUnavailable?()
             return
         }
+        generation += 1
+        let current = generation
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         /* On-device has no per-request length limit and works without network. */
         request.requiresOnDeviceRecognition = true
         self.request = request
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            guard let self = self else {
+            guard let self = self, self.generation == current else {
                 return
             }
             if let result = result {
+                self.consecutiveErrors = 0
                 let text = result.bestTranscription.formattedString
                 if !text.isEmpty {
                     DispatchQueue.main.async {
+                        guard self.generation == current else {
+                            return
+                        }
                         self.onText?(text)
                     }
                 }
             }
-            if let error = error as NSError? {
-                /* Cancellation is triggered by stop(), anything else restarts. */
-                if error.domain == kAFAssistantErrorDomain && error.code == 216 {
+            /* Cancellation triggered by stop()/start() bumps the generation and
+             * all callbacks of the old task are ignored above, so any error that
+             * reaches this point means the session died and must be restarted. */
+            if error != nil {
+                self.consecutiveErrors += 1
+                if self.consecutiveErrors > 5 {
+                    self.onUnavailable?()
                     return
                 }
                 self.scheduleRestart()
@@ -176,11 +194,49 @@ final class VLCContinuousSpeechTranscriber: NSObject, SFSpeechRecognizerDelegate
         }
     }
 
-    func append(_ buffer: CMSampleBuffer) {
-        request?.append(buffer)
+    /// Converts a 16-bit mono PCM sample buffer from AVAssetReader into the
+    /// float32 format the speech request expects.
+    func append(_ sampleBuffer: CMSampleBuffer) {
+        guard let request = request, let pcm = pcmBuffer(from: sampleBuffer) else {
+            return
+        }
+        request.append(pcm)
+    }
+
+    private func pcmBuffer(from sampleBuffer: CMSampleBuffer) -> AVAudioPCMBuffer? {
+        let frameCount = CMSampleBufferGetNumSamples(sampleBuffer)
+        /* AVAudioFormat has a failable initializer, hence the optional property. */
+        guard let format = pcmFormat, frameCount > 0,
+              let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)),
+              let channel = pcm.floatChannelData?[0],
+              let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
+            return nil
+        }
+        pcm.frameLength = AVAudioFrameCount(frameCount)
+        let byteCount = CMBlockBufferGetDataLength(blockBuffer)
+        let expected = frameCount * 2
+        guard byteCount >= expected else {
+            return nil
+        }
+        var samples = [Int16](repeating: 0, count: frameCount)
+        let status = samples.withUnsafeMutableBytes { raw -> OSStatus in
+            guard let base = raw.baseAddress else {
+                return -1
+            }
+            return CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0, dataLength: expected, destination: base)
+        }
+        guard status == noErr else {
+            return nil
+        }
+        for index in 0..<frameCount {
+            channel[index] = Float(samples[index]) / 32768.0
+        }
+        return pcm
     }
 
     func stop() {
+        generation += 1
+        consecutiveErrors = 0
         task?.cancel()
         task = nil
         request?.endAudio()

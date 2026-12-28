@@ -539,6 +539,8 @@ final class VLCAutoSubtitleSession {
     private var loadedMediaURL: URL?
     private var timer: Timer?
     private var state: State = .idle
+    private var hintText: String?
+    private var hintTimer: Timer?
 
     // MARK: Speech recognition state (phase 2)
 
@@ -592,7 +594,58 @@ final class VLCAutoSubtitleSession {
     func stop() {
         timer?.invalidate()
         timer = nil
+        clearStatusHint()
         teardownSpeech()
+    }
+
+    /// Called when the user taps the toggle: if the feature is on but there is
+    /// nothing to translate, briefly say why instead of staying silent.
+    func flashStatusHint() {
+        guard isEnabled else {
+            showStatusHint("字幕翻译已关闭")
+            return
+        }
+        let text: String?
+        switch state {
+        case .ready:
+            text = nil
+        case .idle:
+            text = "正在加载字幕…"
+        case .unavailable:
+            if asrSuppressed {
+                text = "字幕已是中文，无需翻译"
+            } else if asrUnavailable {
+                text = "语音识别不可用"
+            } else {
+                text = "无英文字幕，改用语音识别…"
+            }
+        }
+        guard let hint = text else {
+            return
+        }
+        showStatusHint(hint)
+    }
+
+    private func showStatusHint(_ hint: String) {
+        hintTimer?.invalidate()
+        hintText = hint
+        overlay?.update(primary: hint, secondary: nil)
+        let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self = self else {
+                return
+            }
+            self.hintText = nil
+            self.hintTimer = nil
+            self.overlay?.update(primary: nil, secondary: nil)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        hintTimer = timer
+    }
+
+    private func clearStatusHint() {
+        hintTimer?.invalidate()
+        hintTimer = nil
+        hintText = nil
     }
 
     // MARK: Tick
@@ -615,7 +668,7 @@ final class VLCAutoSubtitleSession {
                 /* No usable external subtitle: fall back to on-device speech
                  * recognition of the audio track (embedded or no subtitles). */
                 pumpSpeechRecognition(mediaURL: mediaURL)
-            } else {
+            } else if hintText == nil {
                 overlay?.update(primary: nil, secondary: nil)
             }
             return
@@ -647,6 +700,7 @@ final class VLCAutoSubtitleSession {
         loadedMediaURL = nil
         state = .idle
         asrSuppressed = false
+        clearStatusHint()
         teardownSpeech()
         overlay?.update(primary: nil, secondary: nil)
     }
@@ -677,7 +731,9 @@ final class VLCAutoSubtitleSession {
     /// Feeds the audio track to the recognizer in sync with playback.
     private func pumpSpeechRecognition(mediaURL: URL) {
         guard !asrSuppressed, !asrUnavailable else {
-            overlay?.update(primary: nil, secondary: nil)
+            if hintText == nil {
+                overlay?.update(primary: nil, secondary: nil)
+            }
             return
         }
         let time = timeProvider?() ?? 0
@@ -687,7 +743,7 @@ final class VLCAutoSubtitleSession {
         if let fed = lastFedTime, time < fed - 1.0 || time > fed + 3.0 {
             asrPartialText = ""
             asrDisplayChinese = nil
-            asrReader?.restart(from: time)
+            _ = asrReader?.restart(from: time)
             asrTranscriber?.start()
             lastFedTime = time
         }

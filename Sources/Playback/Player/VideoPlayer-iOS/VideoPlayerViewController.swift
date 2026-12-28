@@ -871,6 +871,7 @@ class VideoPlayerViewController: PlayerViewController {
     @objc private func toggleAutoSubtitleTranslation() {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
+        autoSubtitleSession.flashStatusHint()
     }
 
     private func updateAutoSubtitleButton() {
