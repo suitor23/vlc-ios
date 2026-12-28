@@ -186,12 +186,8 @@ class VideoPlayerViewController: PlayerViewController {
         button.setImage(UIImage(systemName: "character.bubble"), for: .normal)
         button.accessibilityLabel = NSLocalizedString("Translated subtitles", comment: "")
         button.addTarget(self, action: #selector(toggleAutoSubtitleTranslation), for: .touchUpInside)
-        /* A long press on the bubble would fight the player's own long-press
-         * speed-up gesture, so diagnostics use a double tap instead. */
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(showAutoSubtitleDiagnostics(_:)))
-        doubleTap.numberOfTapsRequired = 2
-        doubleTap.cancelsTouchesInView = false
-        button.addGestureRecognizer(doubleTap)
+        /* No gesture recognizers here: the player already owns long press
+         * (speed-up) and double tap (skip) on the whole screen. */
         return button
     }()
 
@@ -880,14 +876,14 @@ class VideoPlayerViewController: PlayerViewController {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
         autoSubtitleSession.flashStatusHint()
+        /* When the switch is on but translation is impossible, explain why in
+         * an alert so the feature never looks dead. */
+        if autoSubtitleSession.shouldExplain {
+            showAutoSubtitleDiagnostics()
+        }
     }
 
-    /// Double tap: show the pipeline state in a system alert, so diagnosis is
-    /// possible even when the in-player overlay is not visible.
-    @objc private func showAutoSubtitleDiagnostics(_ gesture: UIGestureRecognizer) {
-        guard gesture.state == .ended else {
-            return
-        }
+    private func showAutoSubtitleDiagnostics() {
         let alert = UIAlertController(title: "字幕诊断",
                                       message: autoSubtitleSession.debugSummary(),
                                       preferredStyle: .alert)

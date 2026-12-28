@@ -640,7 +640,25 @@ final class VLCAutoSubtitleSession {
             }
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
         }
-        return lines.joined(separator: "\n") + "\n版本：v4"
+        return lines.joined(separator: "\n") + "\n版本：v5"
+    }
+
+    /// True when translation is switched on but cannot work at all, so the UI
+    /// should explain why instead of staying silent.
+    var shouldExplain: Bool {
+        switch state {
+        case .idle, .ready:
+            return false
+        case .unavailable:
+            if asrSuppressed || asrUnavailable || speechPermission == false {
+                return true
+            }
+            /* Audio has been fed for a while yet nothing was recognized. */
+            if lastFedTime != nil && asrPartialText.isEmpty {
+                return true
+            }
+            return false
+        }
     }
 
     private func permissionText() -> String {
