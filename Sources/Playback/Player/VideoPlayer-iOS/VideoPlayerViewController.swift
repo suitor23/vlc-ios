@@ -157,6 +157,36 @@ class VideoPlayerViewController: PlayerViewController {
     // Intent for the next external-file pick: true = audio, false = subtitle, nil = decide by extension.
     private var externalTrackRequestIsAudio: Bool?
 
+    // MARK: - Machine translated subtitles
+
+    private lazy var autoSubtitleOverlay = VLCTranslatedSubtitleOverlayView()
+
+    private lazy var autoSubtitleSession: VLCAutoSubtitleSession = {
+        let session = VLCAutoSubtitleSession(overlay: autoSubtitleOverlay)
+        session.timeProvider = { [weak self] in
+            guard let self = self else {
+                return 0
+            }
+            return (self.playbackService.playedTime?.value?.doubleValue ?? 0) / 1000.0
+        }
+        session.mediaURLProvider = { [weak self] in
+            self?.playbackService.currentlyPlayingMedia?.url
+        }
+        return session
+    }()
+
+    private lazy var autoSubtitleButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.tintColor = .white
+        button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        button.layer.cornerRadius = 18
+        button.setImage(UIImage(systemName: "character.bubble"), for: .normal)
+        button.accessibilityLabel = NSLocalizedString("Translated subtitles", comment: "")
+        button.addTarget(self, action: #selector(toggleAutoSubtitleTranslation), for: .touchUpInside)
+        return button
+    }()
+
     private var delayViewHideTimer: Timer?
 
     private var delayView: PlaybackDelayView? {
@@ -487,6 +517,14 @@ class VideoPlayerViewController: PlayerViewController {
         gameControllerManager.startMonitoring()
 
         applyRotationLockSettingIfNeeded()
+
+        autoSubtitleSession.start()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        autoSubtitleSession.stop()
+        autoSubtitleOverlay.update(primary: nil, secondary: nil)
     }
 
     override func viewWillLayoutSubviews() {
@@ -686,6 +724,10 @@ class VideoPlayerViewController: PlayerViewController {
         view.insertSubview(sideBackgroundGradientView, aboveSubview: backgroundGradientView)
 #endif
         videoOutputView.addSubview(artworkImageView)
+
+        view.insertSubview(autoSubtitleOverlay, belowSubview: videoPlayerControls)
+        view.addSubview(autoSubtitleButton)
+        updateAutoSubtitleButton()
     }
 
     private func setupAccessibility() {
@@ -808,6 +850,37 @@ class VideoPlayerViewController: PlayerViewController {
         setupStatusLabelConstraints()
         setupConeLoadingViewConstraints()
         setupLongPressPlaybackSpeedConstraints()
+        setupAutoSubtitleConstraints()
+    }
+
+    private func setupAutoSubtitleConstraints() {
+        let storedOffset = UserDefaults.standard.object(forKey: kVLCSettingAutoSubtitleTranslationBottomOffset) as? Double
+        let bottomOffset = CGFloat(storedOffset ?? 96)
+
+        NSLayoutConstraint.activate([
+            autoSubtitleOverlay.leadingAnchor.constraint(equalTo: videoAreaLayoutGuide.leadingAnchor, constant: 24),
+            autoSubtitleOverlay.trailingAnchor.constraint(equalTo: videoAreaLayoutGuide.trailingAnchor, constant: -24),
+            autoSubtitleOverlay.bottomAnchor.constraint(equalTo: videoAreaLayoutGuide.bottomAnchor, constant: -bottomOffset),
+            autoSubtitleButton.trailingAnchor.constraint(equalTo: videoAreaLayoutGuide.trailingAnchor, constant: -12),
+            autoSubtitleButton.centerYAnchor.constraint(equalTo: videoAreaLayoutGuide.centerYAnchor, constant: 40),
+            autoSubtitleButton.widthAnchor.constraint(equalToConstant: 36),
+            autoSubtitleButton.heightAnchor.constraint(equalToConstant: 36)
+        ])
+    }
+
+    // MARK: - Translated subtitles
+
+    @objc private func toggleAutoSubtitleTranslation() {
+        autoSubtitleSession.isEnabled.toggle()
+        updateAutoSubtitleButton()
+    }
+
+    private func updateAutoSubtitleButton() {
+        let enabled = autoSubtitleSession.isEnabled
+        autoSubtitleButton.setImage(UIImage(systemName: enabled ? "character.bubble.fill" : "character.bubble"),
+                                    for: .normal)
+        autoSubtitleButton.backgroundColor = UIColor.black.withAlphaComponent(enabled ? 0.6 : 0.3)
+        autoSubtitleButton.tintColor = enabled ? PresentationTheme.current.colors.orangeUI : .white
     }
 
     private func setupVideoControlsState() {

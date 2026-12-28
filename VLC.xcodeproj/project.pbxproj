@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D62F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D52F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift */; };
+		A1B2C3D72F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D52F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift */; };
 		020A4909B475FEF2466A63A0 /* VLCDownloadProgressView.m in Sources */ = {isa = PBXBuildFile; fileRef = B785438BB91E3F75B6B42B1E /* VLCDownloadProgressView.m */; };
 		02ADC5D2F265D63EB606E793 /* LibraryTabSearchDataSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8FFA282897F8D52DDF3F41 /* LibraryTabSearchDataSource.swift */; };
 		0A83D7D26F3FCA84F5BF9DF2 /* (null) in Frameworks */ = {isa = PBXBuildFile; };
@@ -1792,6 +1794,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A1B2C3D52F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VLCAutoTranslatedSubtitles.swift; sourceTree = "<group>"; };
 		09DF5C43BEEACDF6DB606E06 /* libPods-VLC-iOS.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-VLC-iOS.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B8FFA282897F8D52DDF3F41 /* LibraryTabSearchDataSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTabSearchDataSource.swift; sourceTree = "<group>"; };
 		0F007EAF2C2B46440042A95F /* VLCMLMedia+isWatched.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "VLCMLMedia+isWatched.h"; sourceTree = "<group>"; };
@@ -4933,12 +4936,21 @@
 				7D0C209C28C8A21200CCFFEF /* Control */,
 				7D0C209B28C89FE000CCFFEF /* OS Integration */,
 				7D0C209628C89C9900CCFFEF /* Subtitles Downloading */,
+				A1B2C3D42F90000100ABCDEF /* AutoTranslate */,
 				8D15A1EE22B0FB1900CFA758 /* Queue */,
 				416443852048419E00CAC646 /* DeviceMotion.swift */,
 			);
 			name = Playback;
 			path = Sources/Playback;
 			sourceTree = SOURCE_ROOT;
+		};
+		A1B2C3D42F90000100ABCDEF /* AutoTranslate */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D52F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift */,
+			);
+			path = Subtitles/AutoTranslate;
+			sourceTree = "<group>";
 		};
 		8D9F1F9C249385BB0074BDBB /* VideoPlayer-iOS */ = {
 			isa = PBXGroup;
@@ -6564,6 +6576,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1B2C3D62F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift in Sources */,
 				7D55A8532A03BE610009E90E /* VLCNonInteractiveWindowSceneDelegate.m in Sources */,
 				7D04E1CC2AB0B5FB003AD39F /* VLCDonationViewController.m in Sources */,
 				7DC27EA730569F7000D33BEE /* PlaybackSpeedControlsView.swift in Sources */,
@@ -6956,6 +6969,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1B2C3D72F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift in Sources */,
 				7DA5143C2EF82B63000C9995 /* VLCNonInteractiveWindowSceneDelegate.m in Sources */,
 				7DA5143D2EF82B63000C9995 /* VLCDonationViewController.m in Sources */,
 				7DA5143E2EF82B63000C9995 /* URL+isExcludedFromBackup.swift in Sources */,

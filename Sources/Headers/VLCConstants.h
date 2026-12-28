@@ -50,6 +50,11 @@
 #define kVLCSettingSubtitlesInBlackBarsDefaultValue @YES
 #define kVLCSettingSubtitlesFilePath @"sub-file"
 #define kVLCSubtitlesCacheFolderName @"cached-subtitles"
+/* Machine translation of external English subtitles into Chinese, rendered as a
+ * separate overlay so the original subtitle is never covered. */
+#define kVLCSettingAutoSubtitleTranslationEnabled @"kVLCSettingAutoSubtitleTranslationEnabled"
+#define kVLCSettingAutoSubtitleTranslationShowSource @"kVLCSettingAutoSubtitleTranslationShowSource"
+#define kVLCSettingAutoSubtitleTranslationBottomOffset @"kVLCSettingAutoSubtitleTranslationBottomOffset"
 #define kVLCSettingDeinterlace @"deinterlace"
 #define kVLCSettingDeinterlaceDefaultValue @"-1"
 #define kVLCSettingHardwareDecoding @"codec"
