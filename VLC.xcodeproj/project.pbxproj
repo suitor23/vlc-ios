@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		A1B2C3D62F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D52F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift */; };
 		A1B2C3D72F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D52F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift */; };
+		A1B2C3D92F90000100ABCDEF /* VLCSpeechSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D82F90000100ABCDEF /* VLCSpeechSubtitles.swift */; };
+		A1B2C3DA2F90000100ABCDEF /* VLCSpeechSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D82F90000100ABCDEF /* VLCSpeechSubtitles.swift */; };
 		020A4909B475FEF2466A63A0 /* VLCDownloadProgressView.m in Sources */ = {isa = PBXBuildFile; fileRef = B785438BB91E3F75B6B42B1E /* VLCDownloadProgressView.m */; };
 		02ADC5D2F265D63EB606E793 /* LibraryTabSearchDataSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8FFA282897F8D52DDF3F41 /* LibraryTabSearchDataSource.swift */; };
 		0A83D7D26F3FCA84F5BF9DF2 /* (null) in Frameworks */ = {isa = PBXBuildFile; };
@@ -1795,6 +1797,7 @@
 
 /* Begin PBXFileReference section */
 		A1B2C3D52F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VLCAutoTranslatedSubtitles.swift; sourceTree = "<group>"; };
+		A1B2C3D82F90000100ABCDEF /* VLCSpeechSubtitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VLCSpeechSubtitles.swift; sourceTree = "<group>"; };
 		09DF5C43BEEACDF6DB606E06 /* libPods-VLC-iOS.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-VLC-iOS.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B8FFA282897F8D52DDF3F41 /* LibraryTabSearchDataSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTabSearchDataSource.swift; sourceTree = "<group>"; };
 		0F007EAF2C2B46440042A95F /* VLCMLMedia+isWatched.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "VLCMLMedia+isWatched.h"; sourceTree = "<group>"; };
@@ -4948,6 +4951,7 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D52F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift */,
+				A1B2C3D82F90000100ABCDEF /* VLCSpeechSubtitles.swift */,
 			);
 			path = Subtitles/AutoTranslate;
 			sourceTree = "<group>";
@@ -6577,6 +6581,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D62F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift in Sources */,
+				A1B2C3D92F90000100ABCDEF /* VLCSpeechSubtitles.swift in Sources */,
 				7D55A8532A03BE610009E90E /* VLCNonInteractiveWindowSceneDelegate.m in Sources */,
 				7D04E1CC2AB0B5FB003AD39F /* VLCDonationViewController.m in Sources */,
 				7DC27EA730569F7000D33BEE /* PlaybackSpeedControlsView.swift in Sources */,
@@ -6970,6 +6975,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D72F90000100ABCDEF /* VLCAutoTranslatedSubtitles.swift in Sources */,
+				A1B2C3DA2F90000100ABCDEF /* VLCSpeechSubtitles.swift in Sources */,
 				7DA5143C2EF82B63000C9995 /* VLCNonInteractiveWindowSceneDelegate.m in Sources */,
 				7DA5143D2EF82B63000C9995 /* VLCDonationViewController.m in Sources */,
 				7DA5143E2EF82B63000C9995 /* URL+isExcludedFromBackup.swift in Sources */,

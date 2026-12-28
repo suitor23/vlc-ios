@@ -6,7 +6,7 @@
 
 # VLC for iOS —— 个人定制版（简体中文说明）
 
-本仓库是 [VLC for iOS](https://code.videolan.org/videolan/vlc-ios) 的个人定制分支，用于解决中文字幕显示问题，并增加两个国内网盘的数据源。源码基于上游 `master`，VLCKit 通过 SwiftPM 引用官方预编译二进制（未修改 libvlc 内核）。
+本仓库是 [VLC for iOS](https://code.videolan.org/videolan/vlc-ios) 的个人定制分支，用于解决中文字幕显示问题，增加两个国内网盘的数据源，并为英文视频提供实时中文字幕（外挂字幕翻译 + 设备端语音识别）。源码基于上游 `master`，VLCKit 通过 SwiftPM 引用官方预编译二进制（未修改 libvlc 内核）。
 
 - 上游仓库：<https://code.videolan.org/videolan/vlc-ios>
 - GitHub 镜像：<https://github.com/videolan/vlc-ios>
@@ -34,7 +34,16 @@ UTF-8 字幕不受影响：libvlc 的 `subsdec-autodetect-utf8`（默认开启�
 
 设置入口：**设置 → 字幕 → 文本编码**，可在 自动（UTF-8）/ 简体中文（GB18030）/ 繁体中文（Big5）/ UTF-8 等之间切换。
 
-### 2. 新增百度网盘（百度网盘开放平台）
+### 2. 英文视频实时中文字幕（外挂字幕翻译 + 语音识别）
+
+- 代码：`Sources/Playback/Subtitles/AutoTranslate/`
+- **外挂英文字幕（第一期）**：视频同目录存在英文字幕（`影片.en.srt`、`影片.eng.srt`，或无语言标记的 `影片.srt` 且内容非中文）时，边播放边逐句翻译成中文，以独立字幕层叠加显示——libvlc 渲染的英文字幕保持原位不被遮挡，中文显示在上方。
+- **内嵌字幕 / 无字幕（第二期）**：同目录没有可用英文字幕时，自动改用**设备端语音识别**：直接从视频文件读取音轨（AVAssetReader，不经 libvlc），用系统 `SFSpeechRecognizer`（强制 on-device，免费、无时长限制、音频不出设备）实时听写英文对白，逐句送翻译，画面同时显示「中文译文 + 正在听写的英文」。
+- 翻译通道：必应翻译网页端点（`cn.bing.com`，无需 API Key，国内可达）；多句合并请求，失败自动重试并回退逐句。
+- 开关：播放界面右侧中部的气泡按钮，点击开/关，状态自动记忆；关闭后不加载、不识别、不请求网络。
+- 保护逻辑：检测到同目录字幕为中文（如 `影片.zh.srt`）时不会启动翻译/识别，避免在已有中文字幕的视频上叠加噪声。
+
+### 3. 新增百度网盘（百度网盘开放平台）
 
 - 代码：`Sources/Cloud/Services/BaiduNetdisk/`
 - 协议：百度网盘开放平台 OAuth 2.0 + `xpan` 接口（文件列表、`filemetas` 直链）
@@ -43,7 +52,7 @@ UTF-8 字幕不受影响：libvlc 的 `subsdec-autodetect-utf8`（默认开启�
 - 播放：直链请求带 `User-Agent: netdisk`（百度直链的 UA 白名单要求），由 VLC 原生 HTTP 模块跟随 302 跳转播放
 - 下载：独立下载队列，写入 App 的“文件”目录，完成后通知媒体库
 
-### 3. 新增天翼云盘（中国电信 e.189.cn）
+### 4. 新增天翼云盘（中国电信 e.189.cn）
 
 - 代码：`Sources/Cloud/Services/TianyiCloud/`
 - 协议：沿用官方 PC 网页端登录流程（与 OpenList/AList 的 `189pc` 驱动同一套接口）：`unifyLoginForPC` → `appConf` → `getUUID` → 轮询 `qrcodeLoginState` → `getSessionForPC` 换取 `accessToken` / `sessionKey`
@@ -52,11 +61,11 @@ UTF-8 字幕不受影响：libvlc 的 `subsdec-autodetect-utf8`（默认开启�
 - 接口签名：`Date` + `SessionKey` + `X-Request-ID` + `Signature`（HMAC-SHA1 大写十六进制），会话失效时自动用 `getSessionForPC` 刷新并重试一次
 - 播放/下载：`getFileDownloadUrl` 取得临时直链，请求带浏览器 UA
 
-### 4. 云服务入口
+### 5. 云服务入口
 
 `Sources/Cloud/Services List/VLCCloudServicesTableViewController.m` 在原有 6 个服务（Dropbox、Google Drive、Box、OneDrive、pCloud、iCloud）之后新增“百度网盘”“天翼云盘”两行，图标位于 `Resources/iOS/Images.xcassets/CloudController/`。
 
-### 5. 工程与构建
+### 6. 工程与构建
 
 | 项目 | 说明 |
 |---|---|
@@ -141,6 +150,15 @@ open VLC.xcworkspace
 
 内置的模糊匹配已关闭（`sub-autodetect-fuzzy=0`），避免把名字相近、实际不属于该视频的字幕挂上来。天翼/百度是网络直链，不参与此规则，字幕需手动添加。
 
+### 实时中文字幕
+
+1. 播放带**外挂英文字幕**的本地视频：中文译文自动叠加在英文上方，不遮挡原字幕；
+2. 播放**内嵌字幕或无字幕**的本地视频：首次会弹出「语音识别」授权（音频仅在设备上处理），同意后画面出现「中文 + 正在听写的英文」双行字幕；
+3. 点击播放页右侧的气泡按钮可随时开关，状态自动记忆；
+4. 拖动进度条后，字幕会自动从新位置重新识别。
+
+注意：听写与识别均在设备端完成，仅把识别出的英文文本发往必应翻译；无网络或被限流时该句显示 `…` 后跳过。语音识别仅支持**本地文件**，网盘在线播放暂不支持（可先下载到本地再播）。
+
 ---
 
 ## 五、已知限制
@@ -153,6 +171,7 @@ open VLC.xcworkspace
 6. 自签安装 7 天需重签。
 7. **CarPlay 在自签版不可用**：工程本身带 CarPlay 场景（`Resources/iOS/Info.plist` 的 `CPTemplateApplicationSceneSessionRoleApplication`）与 `com.apple.developer.carplay-audio` 权限（`Resources/iOS/VLC.entitlements`），但该权限属 Apple 受限授权，需付费开发者账号在后台申请获批；Sideloadly 用免费 Apple ID 签出的描述文件不包含它，CI 也以 `CODE_SIGN_ENTITLEMENTS=""` 构建未签名包，因此侧载版 App 不会出现在车机 CarPlay 中——手机/iPad 端功能不受影响。
    若日后拿到付费证书并获批该权限，签名时需**保留** `Resources/iOS/VLC.entitlements`（不要传空的 `CODE_SIGN_ENTITLEMENTS`），CarPlay 才会恢复。
+8. **语音识别字幕为辅助功能**：识别结果受音质、口音、背景音乐影响，个别句子可能漏听或听错；仅支持本地文件播放；首次使用需在系统弹窗中允许语音识别（仅设备端处理）。外挂字幕路线不受此影响，能拿到 srt 时优先用外挂字幕。
 
 ---
 

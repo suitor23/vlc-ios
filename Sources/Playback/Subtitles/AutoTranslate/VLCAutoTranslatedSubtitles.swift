@@ -540,6 +540,19 @@ final class VLCAutoSubtitleSession {
     private var timer: Timer?
     private var state: State = .idle
 
+    // MARK: Speech recognition state (phase 2)
+
+    private var asrReader: VLCAudioTrackReader?
+    private var asrTranscriber: VLCContinuousSpeechTranscriber?
+    private var asrPartialText = ""
+    private var asrDisplayChinese: String?
+    private var asrLastSentence: String?
+    private var lastFedTime: TimeInterval?
+    private var speechPermission: Bool?
+    private var speechPermissionAsked = false
+    private var asrUnavailable = false
+    private var asrSuppressed = false
+
     var isEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isEnabled, forKey: kVLCSettingAutoSubtitleTranslationEnabled)
@@ -547,6 +560,7 @@ final class VLCAutoSubtitleSession {
                 start()
             } else {
                 overlay?.update(primary: nil, secondary: nil)
+                teardownSpeech()
             }
         }
     }
@@ -578,6 +592,7 @@ final class VLCAutoSubtitleSession {
     func stop() {
         timer?.invalidate()
         timer = nil
+        teardownSpeech()
     }
 
     // MARK: Tick
@@ -596,7 +611,13 @@ final class VLCAutoSubtitleSession {
             load(mediaURL)
         }
         guard state == .ready, !cues.isEmpty else {
-            overlay?.update(primary: nil, secondary: nil)
+            if state == .unavailable {
+                /* No usable external subtitle: fall back to on-device speech
+                 * recognition of the audio track (embedded or no subtitles). */
+                pumpSpeechRecognition(mediaURL: mediaURL)
+            } else {
+                overlay?.update(primary: nil, secondary: nil)
+            }
             return
         }
 
@@ -625,6 +646,8 @@ final class VLCAutoSubtitleSession {
         currentIndex = nil
         loadedMediaURL = nil
         state = .idle
+        asrSuppressed = false
+        teardownSpeech()
         overlay?.update(primary: nil, secondary: nil)
     }
 
@@ -638,12 +661,152 @@ final class VLCAutoSubtitleSession {
         }
         let parsed = VLCAutoSubtitleLoader.cues(from: subtitleURL)
         guard !parsed.isEmpty, !VLCAutoSubtitleLoader.looksChinese(parsed) else {
+            /* An explicit Chinese subtitle needs no translation; running the
+             * English recognizer on top of it would only produce noise. */
+            asrSuppressed = VLCAutoSubtitleLoader.looksChinese(parsed)
             state = .unavailable
             return
         }
         cues = parsed
         state = .ready
         prefetch(from: 0)
+    }
+
+    // MARK: Speech recognition (embedded or missing subtitles)
+
+    /// Feeds the audio track to the recognizer in sync with playback.
+    private func pumpSpeechRecognition(mediaURL: URL) {
+        guard !asrSuppressed, !asrUnavailable else {
+            overlay?.update(primary: nil, secondary: nil)
+            return
+        }
+        let time = timeProvider?() ?? 0
+
+        /* Seek detection: a rewind or a big jump means both the audio reader
+         * and the recognizer must be rebuilt from the new position. */
+        if let fed = lastFedTime, time < fed - 1.0 || time > fed + 3.0 {
+            asrPartialText = ""
+            asrDisplayChinese = nil
+            asrReader?.restart(from: time)
+            asrTranscriber?.start()
+            lastFedTime = time
+        }
+
+        if asrReader == nil {
+            startSpeechPipeline(mediaURL: mediaURL, at: time)
+        }
+        guard let reader = asrReader else {
+            return
+        }
+
+        let buffers = reader.read(through: time)
+        guard !buffers.isEmpty else {
+            return
+        }
+        lastFedTime = time
+        for buffer in buffers {
+            asrTranscriber?.append(buffer)
+        }
+    }
+
+    private func startSpeechPipeline(mediaURL: URL, at time: TimeInterval) {
+        if let granted = speechPermission {
+            guard granted else {
+                asrUnavailable = true
+                return
+            }
+        } else {
+            /* The system prompt is up: don't re-request it on every tick. */
+            guard !speechPermissionAsked else {
+                return
+            }
+            speechPermissionAsked = true
+            VLCContinuousSpeechTranscriber.requestAuthorization { [weak self] granted in
+                self?.speechPermissionAsked = false
+                self?.speechPermission = granted
+            }
+            return
+        }
+        ensureTranscriber()
+        let reader = VLCAudioTrackReader(url: mediaURL)
+        guard VLCAudioTrackReader.hasAudioTrack(at: mediaURL),
+              reader.restart(from: time) else {
+            asrUnavailable = true
+            return
+        }
+        asrReader = reader
+        asrTranscriber?.start()
+        lastFedTime = time
+    }
+
+    private func ensureTranscriber() {
+        guard asrTranscriber == nil else {
+            return
+        }
+        let transcriber = VLCContinuousSpeechTranscriber()
+        transcriber.onText = { [weak self] text in
+            self?.handleSpeechText(text)
+        }
+        transcriber.onUnavailable = { [weak self] in
+            self?.asrUnavailable = true
+        }
+        asrTranscriber = transcriber
+    }
+
+    /// Live text from the recognizer: shows the English tail immediately and
+    /// translates each sentence exactly once when it is complete.
+    private func handleSpeechText(_ text: String) {
+        guard isEnabled, state == .unavailable else {
+            return
+        }
+        asrPartialText = text
+        refreshSpeechOverlay()
+
+        guard let end = asrPartialText.rangeOfCharacter(from: CharacterSet(charactersIn: ".?!"),
+                                                        options: .backwards) else {
+            return
+        }
+        let sentence = String(asrPartialText[..<end.upperBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard sentence.count > 1, sentence != asrLastSentence else {
+            return
+        }
+        asrLastSentence = sentence
+        translator.translate([sentence]) { [weak self] results in
+            guard let self = self, self.asrLastSentence == sentence else {
+                return
+            }
+            let chinese = results.first ?? ""
+            self.asrDisplayChinese = chinese.isEmpty ? nil : chinese
+            self.refreshSpeechOverlay()
+        }
+    }
+
+    /// Chinese translation of the last complete sentence on top, the English
+    /// words currently being recognized underneath.
+    private func refreshSpeechOverlay() {
+        var english = asrPartialText
+        if let end = english.rangeOfCharacter(from: CharacterSet(charactersIn: ".?!"), options: .backwards) {
+            english = String(english[end.upperBound...])
+        }
+        english = english.trimmingCharacters(in: .whitespacesAndNewlines)
+        if english.count > 140 {
+            english = String(english.suffix(140))
+        }
+        overlay?.update(primary: asrDisplayChinese, secondary: english.isEmpty ? nil : english)
+    }
+
+    private func teardownSpeech() {
+        asrReader?.cancel()
+        asrReader = nil
+        asrTranscriber?.stop()
+        asrTranscriber = nil
+        asrPartialText = ""
+        asrDisplayChinese = nil
+        asrLastSentence = nil
+        lastFedTime = nil
+        asrUnavailable = false
+        speechPermissionAsked = false
     }
 
     // MARK: Index lookup

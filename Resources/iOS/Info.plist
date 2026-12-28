@@ -350,6 +350,8 @@
 	<string>In order to save the video we will need access to your camera roll</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>In order to save the video we will need access to your camera roll</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>VLC uses on-device speech recognition to transcribe the audio of the video you are watching and translate it.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>org.videolan.vlc-ios.librarymode</string>
