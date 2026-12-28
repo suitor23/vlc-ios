@@ -186,6 +186,9 @@ class VideoPlayerViewController: PlayerViewController {
         button.setImage(UIImage(systemName: "character.bubble"), for: .normal)
         button.accessibilityLabel = NSLocalizedString("Translated subtitles", comment: "")
         button.addTarget(self, action: #selector(toggleAutoSubtitleTranslation), for: .touchUpInside)
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(showAutoSubtitleDiagnostics(_:)))
+        longPress.minimumPressDuration = 0.6
+        button.addGestureRecognizer(longPress)
         return button
     }()
 
@@ -723,7 +726,9 @@ class VideoPlayerViewController: PlayerViewController {
 #endif
         videoOutputView.addSubview(artworkImageView)
 
-        view.insertSubview(autoSubtitleOverlay, belowSubview: videoPlayerControls)
+        /* The subtitle overlay must sit above every player panel, otherwise the
+         * controls container hides it. It never intercepts touches. */
+        view.addSubview(autoSubtitleOverlay)
         view.addSubview(autoSubtitleButton)
         updateAutoSubtitleButton()
     }
@@ -872,6 +877,19 @@ class VideoPlayerViewController: PlayerViewController {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
         autoSubtitleSession.flashStatusHint()
+    }
+
+    /// Long press: show the pipeline state in a system alert, so diagnosis is
+    /// possible even when the in-player overlay is not visible.
+    @objc private func showAutoSubtitleDiagnostics(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began else {
+            return
+        }
+        let alert = UIAlertController(title: "字幕诊断",
+                                      message: autoSubtitleSession.debugSummary(),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "好", style: .default))
+        present(alert, animated: true)
     }
 
     private func updateAutoSubtitleButton() {

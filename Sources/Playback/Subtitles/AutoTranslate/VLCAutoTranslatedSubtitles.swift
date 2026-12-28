@@ -487,6 +487,8 @@ final class VLCTranslatedSubtitleOverlayView: UIView {
             return
         }
         lastKey = key
+        /* Player panels are added later; keep the subtitle on top of them. */
+        superview?.bringSubviewToFront(self)
 
         if secondaryText.isEmpty {
             label.text = primaryText
@@ -638,7 +640,7 @@ final class VLCAutoSubtitleSession {
             }
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
         }
-        return lines.joined(separator: "\n")
+        return lines.joined(separator: "\n") + "\n版本：v4"
     }
 
     private func permissionText() -> String {
