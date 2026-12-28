@@ -905,6 +905,7 @@ class VideoPlayerViewController: PlayerViewController {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
         showSubtitleDebugLabel()
+        autoSubtitleSession.runTranslationSelfTest()
         /* Brief red flash proves the tap reached this handler at all. */
         autoSubtitleButton.backgroundColor = .systemRed
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in

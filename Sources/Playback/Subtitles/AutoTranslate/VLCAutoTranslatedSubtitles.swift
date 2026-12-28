@@ -237,6 +237,7 @@ final class VLCBingTranslator {
 
     private var tokens: Tokens?
     private var isRefreshing = false
+    private var tokenHost = "https://cn.bing.com"
     private let session: URLSession
 
     /// Human-readable reason of the most recent failure, for diagnostics.
@@ -344,8 +345,15 @@ final class VLCBingTranslator {
             return
         }
         isRefreshing = true
-        guard let url = URL(string: "https://cn.bing.com/translator") else {
+        tryHosts(["https://cn.bing.com/translator", "https://www.bing.com/translator"],
+                 index: 0,
+                 completion: completion)
+    }
+
+    private func tryHosts(_ hosts: [String], index: Int, completion: @escaping (Bool) -> Void) {
+        guard index < hosts.count, let url = URL(string: hosts[index]) else {
             isRefreshing = false
+            lastError = "令牌页获取/解析失败"
             completion(false)
             return
         }
@@ -355,16 +363,17 @@ final class VLCBingTranslator {
             guard let self = self else {
                 return
             }
-            self.isRefreshing = false
-            guard let data = data,
-                  let html = String(data: data, encoding: .utf8),
-                  let parsed = VLCBingTranslator.parseTokens(from: html) else {
-                self.lastError = "令牌页获取/解析失败"
-                completion(false)
+            if let data = data,
+               let html = String(data: data, encoding: .utf8),
+               let parsed = VLCBingTranslator.parseTokens(from: html) {
+                self.isRefreshing = false
+                self.tokens = parsed
+                self.tokenHost = hosts[index]
+                    .replacingOccurrences(of: "/translator", with: "")
+                completion(true)
                 return
             }
-            self.tokens = parsed
-            completion(true)
+            self.tryHosts(hosts, index: index + 1, completion: completion)
         }.resume()
     }
 
@@ -402,7 +411,7 @@ final class VLCBingTranslator {
     // MARK: Request
 
     private func request(_ text: String, tokens: Tokens, completion: @escaping (String?) -> Void) {
-        var components = URLComponents(string: "https://cn.bing.com/ttranslatev3")
+        var components = URLComponents(string: tokenHost + "/ttranslatev3")
         components?.queryItems = [
             URLQueryItem(name: "isVertical", value: "1"),
             URLQueryItem(name: "IG", value: tokens.ig),
@@ -423,7 +432,7 @@ final class VLCBingTranslator {
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue(VLCBingTranslator.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("https://cn.bing.com/translator", forHTTPHeaderField: "Referer")
+        request.setValue(tokenHost + "/translator", forHTTPHeaderField: "Referer")
         request.httpBody = body.joined(separator: "&").data(using: .utf8)
 
         session.dataTask(with: request) { [weak self] data, response, _ in
@@ -450,6 +459,161 @@ final class VLCBingTranslator {
         /* The endpoint answers statusCode 205 when spaces are sent as %20;
          * form encoding expects '+'. */
         return encoded.replacingOccurrences(of: "%20", with: "+")
+    }
+}
+
+// MARK: - Translation service (Bing, Google, MyMemory fallbacks)
+
+final class VLCTranslationService {
+
+    /// Human-readable reason when every backend failed.
+    private(set) var lastError: String?
+    /// Which backend produced the last successful translation.
+    private(set) var lastBackend: String?
+
+    private let bing = VLCBingTranslator()
+    private let session: URLSession
+    private var googleLastError: String?
+    private var memoryLastError: String?
+
+    private static let userAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    init() {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 12
+        configuration.httpAdditionalHeaders = ["Accept-Language": "zh-CN,zh;q=0.9"]
+        session = URLSession(configuration: configuration)
+    }
+
+    /// Same contract as VLCBingTranslator: completion on the main queue,
+    /// same count as the input, failed entries as empty strings.
+    func translate(_ texts: [String], completion: @escaping ([String]) -> Void) {
+        guard !texts.isEmpty else {
+            DispatchQueue.main.async { completion([]) }
+            return
+        }
+        bing.translate(texts) { [weak self] results in
+            guard let self = self else {
+                return
+            }
+            if results.contains(where: { !$0.isEmpty }) {
+                self.lastBackend = "必应"
+                DispatchQueue.main.async { completion(results) }
+                return
+            }
+            self.translateWithGoogle(texts) { googleResults in
+                if let googleResults = googleResults {
+                    self.lastBackend = "Google"
+                    DispatchQueue.main.async { completion(googleResults) }
+                    return
+                }
+                self.translateWithMyMemory(texts) { memoryResults in
+                    if let memoryResults = memoryResults {
+                        self.lastBackend = "MyMemory"
+                        DispatchQueue.main.async { completion(memoryResults) }
+                        return
+                    }
+                    let bingError = self.bing.lastError ?? "必应失败"
+                    let googleError = self.googleLastError ?? "Google失败"
+                    let memoryError = self.memoryLastError ?? "MyMemory失败"
+                    self.lastError = "\(bingError)；\(googleError)；\(memoryError)"
+                    DispatchQueue.main.async { completion(texts.map { _ in "" }) }
+                }
+            }
+        }
+    }
+
+    // MARK: Google (gtx endpoint, no key)
+
+    private func translateWithGoogle(_ texts: [String], completion: @escaping ([String]?) -> Void) {
+        let payload = texts.joined(separator: "\n")
+        var components = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
+        components?.queryItems = [
+            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "sl", value: "en"),
+            URLQueryItem(name: "tl", value: "zh-CN"),
+            URLQueryItem(name: "dt", value: "t"),
+            URLQueryItem(name: "q", value: payload)
+        ]
+        guard let url = components?.url else {
+            googleLastError = "Google请求构造失败"
+            completion(nil)
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue(VLCTranslationService.userAgent, forHTTPHeaderField: "User-Agent")
+        session.dataTask(with: request) { [weak self] data, response, _ in
+            guard let self = self else {
+                return
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
+                  let segments = json.first as? [[Any]] else {
+                self.googleLastError = "Google接口失败（HTTP \(status)）"
+                completion(nil)
+                return
+            }
+            let joined = segments.compactMap { $0.first as? String }.joined()
+            guard !joined.isEmpty else {
+                self.googleLastError = "Google返回为空"
+                completion(nil)
+                return
+            }
+            if texts.count == 1 {
+                completion([joined])
+                return
+            }
+            let lines = joined.components(separatedBy: "\n")
+            guard lines.count == texts.count else {
+                self.googleLastError = "Google返回行数不匹配"
+                completion(nil)
+                return
+            }
+            completion(lines)
+        }.resume()
+    }
+
+    // MARK: MyMemory (free API, one request per text)
+
+    private func translateWithMyMemory(_ texts: [String], completion: @escaping ([String]?) -> Void) {
+        var results = [String](repeating: "", count: texts.count)
+        let lock = NSLock()
+        let group = DispatchGroup()
+        for (index, text) in texts.enumerated() {
+            group.enter()
+            var components = URLComponents(string: "https://api.mymemory.translated.net/get")
+            components?.queryItems = [
+                URLQueryItem(name: "q", value: text),
+                URLQueryItem(name: "langpair", value: "en|zh-CN")
+            ]
+            guard let url = components?.url else {
+                group.leave()
+                continue
+            }
+            var request = URLRequest(url: url)
+            request.setValue(VLCTranslationService.userAgent, forHTTPHeaderField: "User-Agent")
+            session.dataTask(with: request) { data, _, _ in
+                if let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let responseData = json["responseData"] as? [String: Any],
+                   let translated = responseData["translatedText"] as? String {
+                    lock.lock()
+                    results[index] = translated
+                    lock.unlock()
+                }
+                group.leave()
+            }.resume()
+        }
+        group.notify(queue: .global()) { [weak self] in
+            if results.allSatisfy({ !$0.isEmpty }) {
+                completion(results)
+            } else {
+                self?.memoryLastError = "MyMemory接口失败"
+                completion(nil)
+            }
+        }
     }
 }
 
@@ -557,7 +721,7 @@ final class VLCAutoSubtitleSession {
     }
 
     private weak var overlay: VLCTranslatedSubtitleOverlayView?
-    private let translator = VLCBingTranslator()
+    private let translator = VLCTranslationService()
 
     var timeProvider: (() -> TimeInterval)?
     var mediaURLProvider: (() -> URL?)?
@@ -589,6 +753,7 @@ final class VLCAutoSubtitleSession {
     private var asrTranslateOK = 0
     private var asrTranslateFail = 0
     private var asrTranslateLastError: String?
+    private var selfTestResult: String?
     private var captureRetryTimer: Timer?
     private var captureRetryCount = 0
     private var speechPermission: Bool?
@@ -677,11 +842,17 @@ final class VLCAutoSubtitleSession {
             lines.append("已收音频缓冲：\(asrFedBuffers)")
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
             lines.append("翻译：成功 \(asrTranslateOK) 句 / 失败 \(asrTranslateFail) 次")
+            if let backend = translator.lastBackend {
+                lines.append("翻译通道：" + backend)
+            }
         }
         if let lastError = asrTranslateLastError {
             lines.append("翻译末次错误：" + lastError)
         }
-        return lines.joined(separator: "\n") + "\n版本：v11"
+        if let selfTest = selfTestResult {
+            lines.append("翻译自测：" + selfTest)
+        }
+        return lines.joined(separator: "\n") + "\n版本：v13"
     }
 
     /// True when translation is switched on but cannot work at all, so the UI
@@ -699,6 +870,22 @@ final class VLCAutoSubtitleSession {
                 return true
             }
             return false
+        }
+    }
+
+    /// Fires a tiny translation to prove whether the backends are reachable
+    /// from this device; shown in the live diagnostic panel.
+    func runTranslationSelfTest() {
+        translator.translate(["The stock market is booming."]) { [weak self] results in
+            guard let self = self else {
+                return
+            }
+            let text = results.first ?? ""
+            if text.isEmpty {
+                self.selfTestResult = "失败：" + (self.translator.lastError ?? "未知")
+            } else {
+                self.selfTestResult = "成功（\(self.translator.lastBackend ?? "?"))：" + text
+            }
         }
     }
 
@@ -963,7 +1150,7 @@ final class VLCAutoSubtitleSession {
 
         /* No punctuation at all (common on-device): cut at the last space
          * once the segment grows long, so translation is not starved. */
-        if chars.count - asrCutOffset >= 90 {
+        if chars.count - asrCutOffset >= 70 {
             var cut: Int?
             var probe = chars.count - 1
             while probe >= asrCutOffset + 40 {
