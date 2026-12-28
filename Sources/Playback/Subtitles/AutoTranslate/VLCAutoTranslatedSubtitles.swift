@@ -805,7 +805,7 @@ final class VLCAutoSubtitleSession {
     /// Human-readable snapshot of everything the pipeline knows right now.
     func debugSummary() -> String {
         var lines: [String] = []
-        lines.append(isEnabled ? "字幕翻译：开" : "字幕翻译：关（再点一下开启）")
+        lines.append(isEnabled ? "英文识别：开" : "英文识别：关（点气泡开启）")
         if let url = mediaURLProvider?() {
             lines.append((url.isFileURL ? "媒体：本地 " : "媒体：网络，暂不支持 ") + url.lastPathComponent)
         } else {
@@ -818,7 +818,7 @@ final class VLCAutoSubtitleSession {
             lines.append("外挂字幕：英文 \(cues.count) 条")
         case .unavailable:
             if asrSuppressed {
-                lines.append("外挂字幕：中文，跳过翻译")
+                lines.append("外挂字幕：中文，无需识别")
             } else if let subtitle = loadedSubtitleURL {
                 lines.append("外挂字幕：解析失败 \(subtitle.lastPathComponent)")
             } else {
