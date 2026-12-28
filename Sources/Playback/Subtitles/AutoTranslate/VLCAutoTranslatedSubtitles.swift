@@ -749,11 +749,6 @@ final class VLCAutoSubtitleSession {
     private var asrFedBuffers = 0
     private var lastPlaybackTime: TimeInterval?
     private var asrStatus = "未启动"
-    private var asrCutOffset = 0
-    private var asrTranslateOK = 0
-    private var asrTranslateFail = 0
-    private var asrTranslateLastError: String?
-    private var selfTestResult: String?
     private var captureRetryTimer: Timer?
     private var captureRetryCount = 0
     private var speechPermission: Bool?
@@ -841,18 +836,8 @@ final class VLCAutoSubtitleSession {
             lines.append("音频采集：" + asrStatus)
             lines.append("已收音频缓冲：\(asrFedBuffers)")
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
-            lines.append("翻译：成功 \(asrTranslateOK) 句 / 失败 \(asrTranslateFail) 次")
-            if let backend = translator.lastBackend {
-                lines.append("翻译通道：" + backend)
-            }
         }
-        if let lastError = asrTranslateLastError {
-            lines.append("翻译末次错误：" + lastError)
-        }
-        if let selfTest = selfTestResult {
-            lines.append("翻译自测：" + selfTest)
-        }
-        return lines.joined(separator: "\n") + "\n版本：v13"
+        return lines.joined(separator: "\n") + "\n版本：v14"
     }
 
     /// True when translation is switched on but cannot work at all, so the UI
@@ -870,22 +855,6 @@ final class VLCAutoSubtitleSession {
                 return true
             }
             return false
-        }
-    }
-
-    /// Fires a tiny translation to prove whether the backends are reachable
-    /// from this device; shown in the live diagnostic panel.
-    func runTranslationSelfTest() {
-        translator.translate(["The stock market is booming."]) { [weak self] results in
-            guard let self = self else {
-                return
-            }
-            let text = results.first ?? ""
-            if text.isEmpty {
-                self.selfTestResult = "失败：" + (self.translator.lastError ?? "未知")
-            } else {
-                self.selfTestResult = "成功（\(self.translator.lastBackend ?? "?"))：" + text
-            }
         }
     }
 
@@ -1018,8 +987,6 @@ final class VLCAutoSubtitleSession {
          * restarted so its accumulated text starts from the new position. */
         if let previous = lastPlaybackTime, time < previous - 1.0 || time > previous + 3.0 {
             asrPartialText = ""
-            asrDisplayChinese = nil
-            asrCutOffset = 0
             asrTranscriber?.start()
         }
         lastPlaybackTime = time
@@ -1116,93 +1083,27 @@ final class VLCAutoSubtitleSession {
         asrTranscriber = transcriber
     }
 
-    /// Live text from the recognizer: shows the English tail immediately and
-    /// translates each sentence once it is complete. On-device recognition
-    /// often produces no punctuation, so long segments are force-cut.
+    /// Live English transcription from the recognizer. Translation is
+    /// intentionally not attempted any more: the recognized English text is
+    /// the whole feature.
     private func handleSpeechText(_ text: String) {
         guard isEnabled, state == .unavailable else {
             return
         }
         asrPartialText = text
         refreshSpeechOverlay()
-
-        let chars = Array(asrPartialText)
-        if asrCutOffset > chars.count {
-            asrCutOffset = 0
-        }
-
-        var sentenceEnd: Int?
-        var index = asrCutOffset
-        while index < chars.count {
-            if ".?!".contains(chars[index]) {
-                sentenceEnd = index + 1
-            }
-            index += 1
-        }
-
-        if let end = sentenceEnd {
-            let sentence = String(chars[asrCutOffset..<end])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            asrCutOffset = end
-            translateSegment(sentence)
-            return
-        }
-
-        /* No punctuation at all (common on-device): cut at the last space
-         * once the segment grows long, so translation is not starved. */
-        if chars.count - asrCutOffset >= 70 {
-            var cut: Int?
-            var probe = chars.count - 1
-            while probe >= asrCutOffset + 40 {
-                if chars[probe] == " " {
-                    cut = probe
-                    break
-                }
-                probe -= 1
-            }
-            let end = cut ?? chars.count
-            let sentence = String(chars[asrCutOffset..<end])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            asrCutOffset = end
-            translateSegment(sentence)
-        }
     }
 
-    private func translateSegment(_ sentence: String) {
-        guard sentence.count > 1 else {
-            return
-        }
-        asrLastSentence = sentence
-        translator.translate([sentence]) { [weak self] results in
-            guard let self = self, self.asrLastSentence == sentence else {
-                return
-            }
-            let chinese = results.first ?? ""
-            if chinese.isEmpty {
-                self.asrTranslateFail += 1
-                self.asrTranslateLastError = self.translator.lastError
-            } else {
-                self.asrTranslateOK += 1
-                self.asrDisplayChinese = chinese
-            }
-            self.refreshSpeechOverlay()
-        }
-    }
-
-    /// Chinese translation of the last translated segment on top, the English
-    /// words currently being recognized underneath.
+    /// Shows the most recent recognized English as one large subtitle line.
     private func refreshSpeechOverlay() {
         guard hintText == nil else {
             return
         }
-        let chars = Array(asrPartialText)
-        let cut = min(asrCutOffset, chars.count)
-        var english = cut < chars.count ? String(chars[cut...]) : ""
-        english = english.trimmingCharacters(in: .whitespacesAndNewlines)
-        if english.count > 140 {
-            english = String(english.suffix(140))
+        var english = asrPartialText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if english.count > 120 {
+            english = String(english.suffix(120))
         }
-        overlay?.update(primary: asrDisplayChinese, secondary: english.isEmpty ? nil : english)
+        overlay?.update(primary: english.isEmpty ? nil : english, secondary: nil)
     }
 
     private func teardownSpeech() {
@@ -1217,10 +1118,6 @@ final class VLCAutoSubtitleSession {
         asrDisplayChinese = nil
         asrLastSentence = nil
         asrFedBuffers = 0
-        asrCutOffset = 0
-        asrTranslateOK = 0
-        asrTranslateFail = 0
-        asrTranslateLastError = nil
         lastPlaybackTime = nil
         asrStatus = "未启动"
         asrUnavailable = false
@@ -1316,7 +1213,6 @@ final class VLCAutoSubtitleSession {
                     for index in batch {
                         self.failed.insert(index)
                     }
-                    self.asrTranslateLastError = self.translator.lastError
                 }
                 if let active = self.currentIndex {
                     self.refreshOverlay(for: active)
