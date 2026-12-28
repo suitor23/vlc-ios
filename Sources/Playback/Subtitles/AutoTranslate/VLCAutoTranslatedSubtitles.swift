@@ -756,9 +756,8 @@ final class VLCAutoSubtitleSession {
     private var asrUnavailable = false
     private var asrSuppressed = false
 
-    var isEnabled: Bool {
+    var isEnabled: Bool = false {
         didSet {
-            UserDefaults.standard.set(isEnabled, forKey: kVLCSettingAutoSubtitleTranslationEnabled)
             if isEnabled {
                 start()
             } else {
@@ -774,11 +773,9 @@ final class VLCAutoSubtitleSession {
 
     init(overlay: VLCTranslatedSubtitleOverlayView) {
         self.overlay = overlay
-        if let stored = UserDefaults.standard.object(forKey: kVLCSettingAutoSubtitleTranslationEnabled) as? Bool {
-            isEnabled = stored
-        } else {
-            isEnabled = true
-        }
+        /* Recognition is opt-in: every playback starts with the switch off,
+         * the user turns it on explicitly for the video being watched. */
+        isEnabled = false
     }
 
     func start() {
