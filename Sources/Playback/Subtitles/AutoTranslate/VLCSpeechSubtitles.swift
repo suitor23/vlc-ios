@@ -3,11 +3,13 @@
  * VLC for iOS
  *****************************************************************************
  * Second phase of the bilingual subtitle feature: videos WITHOUT any external
- * subtitle. The audio track is read straight from the media file with
- * AVAssetReader (no libvlc internals involved) and streamed into the system
- * speech recognizer, forced to on-device so it can run without a request
- * limit. Recognized English is surfaced as live text and handed to the
- * translation pipeline of the first phase.
+ * subtitle. The audio that libvlc is already playing is captured with
+ * ReplayKit (app-audio only, microphone off), which works for every container
+ * and codec VLC can play — including WebM and MKV that AVAssetReader cannot
+ * open. The captured PCM is streamed into the system speech recognizer,
+ * forced to on-device so it can run without a request limit. Recognized
+ * English is surfaced as live text and handed to the translation pipeline of
+ * the first phase.
  *
  * Refer to the COPYING file of the official project for license.
  *****************************************************************************/
@@ -15,94 +17,104 @@
 import Foundation
 import AVFoundation
 import Speech
+import ReplayKit
 
-// MARK: - Audio track reader
+// MARK: - App audio capture (ReplayKit)
 
-final class VLCAudioTrackReader {
+final class VLCAppAudioCapture {
 
-    private let url: URL
-    private var reader: AVAssetReader?
-    private var output: AVAssetReaderTrackOutput?
-    private(set) var startOffset: TimeInterval = 0
-    private(set) var isExhausted = false
+    /// Delivered on the main queue.
+    var onBuffer: ((AVAudioPCMBuffer) -> Void)?
+    var onStatus: ((String) -> Void)?
 
-    init(url: URL) {
-        self.url = url
+    private var isCapturing = false
+
+    var isAvailable: Bool {
+        RPScreenRecorder.shared().isAvailable
     }
 
-    static func hasAudioTrack(at url: URL) -> Bool {
-        let asset = AVURLAsset(url: url)
-        let tracks = asset.tracks(withMediaType: .audio)
-        return !tracks.isEmpty
-    }
-
-    /// Recreates the reader so the next buffers start at `seconds`.
-    func restart(from seconds: TimeInterval) -> Bool {
-        cancel()
-
-        let asset = AVURLAsset(url: url)
-        guard let track = asset.tracks(withMediaType: .audio).first else {
-            return false
+    func start() {
+        let recorder = RPScreenRecorder.shared()
+        guard recorder.isAvailable else {
+            report("设备不支持音频采集")
+            return
         }
-        let duration = CMTimeGetSeconds(asset.duration)
-        let start = max(seconds - 0.3, 0)
-        guard duration > start else {
-            return false
+        guard !isCapturing else {
+            return
         }
-        guard let reader = try? AVAssetReader(asset: asset) else {
-            return false
-        }
-        reader.timeRange = CMTimeRange(
-            start: CMTime(seconds: start, preferredTimescale: 600),
-            duration: CMTime(seconds: duration - start, preferredTimescale: 600))
-
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false,
-            AVNumberOfChannelsKey: 1,
-            AVSampleRateKey: 16000
-        ])
-        output.alwaysCopiesSampleData = false
-        reader.add(output)
-        guard reader.startReading() else {
-            return false
-        }
-
-        self.reader = reader
-        self.output = output
-        self.startOffset = start
-        self.isExhausted = false
-        return true
-    }
-
-    /// Reads buffers until the file position passes `through` (playback time).
-    /// Returned buffers are ready to be appended to a recognition request.
-    func read(through playbackTime: TimeInterval) -> [CMSampleBuffer] {
-        guard let output = output, let reader = reader else {
-            return []
-        }
-        var buffers: [CMSampleBuffer] = []
-        while reader.status == .reading {
-            guard let buffer = output.copyNextSampleBuffer() else {
-                isExhausted = true
-                break
+        recorder.isMicrophoneEnabled = false
+        report("正在启动音频采集…")
+        recorder.startCapture(handler: { [weak self] sampleBuffer, type, error in
+            guard let self = self else {
+                return
             }
-            buffers.append(buffer)
-            let position = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(buffer)) - startOffset
-            if position >= playbackTime + 1.2 {
-                break
+            if let error = error {
+                self.report("采集错误：\(error.localizedDescription)")
+                return
+            }
+            /* Only the audio produced by this app (the video soundtrack). */
+            guard type == .audioApp else {
+                return
+            }
+            guard let pcm = self.pcmBuffer(from: sampleBuffer) else {
+                return
+            }
+            DispatchQueue.main.async {
+                self.onBuffer?(pcm)
+            }
+        }) { [weak self] error in
+            guard let self = self else {
+                return
+            }
+            if let error = error {
+                self.isCapturing = false
+                self.report("采集启动失败：\(error.localizedDescription)")
+            } else {
+                self.isCapturing = true
+                self.report("音频采集中")
             }
         }
-        return buffers
     }
 
-    func cancel() {
-        reader?.cancelReading()
-        reader = nil
-        output = nil
-        isExhausted = false
+    func stop() {
+        guard isCapturing else {
+            return
+        }
+        isCapturing = false
+        RPScreenRecorder.shared().stopCapture { _ in }
+    }
+
+    private func report(_ text: String) {
+        DispatchQueue.main.async { [weak self] in
+            self?.onStatus?(text)
+        }
+    }
+
+    /// Copies the captured samples into an AVAudioPCMBuffer in their native
+    /// format; the speech recognizer resamples internally.
+    private func pcmBuffer(from sampleBuffer: CMSampleBuffer) -> AVAudioPCMBuffer? {
+        guard let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
+              let asbdPointer = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription) else {
+            return nil
+        }
+        var asbd = asbdPointer.pointee
+        guard let format = AVAudioFormat(streamDescription: &asbd) else {
+            return nil
+        }
+        let frames = CMSampleBufferGetNumSamples(sampleBuffer)
+        guard frames > 0,
+              let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else {
+            return nil
+        }
+        pcm.frameLength = AVAudioFrameCount(frames)
+        let status = CMSampleBufferCopyPCMDataIntoAudioBufferList(sampleBuffer,
+                                                                  at: 0,
+                                                                  frameCount: Int32(frames),
+                                                                  into: pcm.mutableAudioBufferList)
+        guard status == noErr else {
+            return nil
+        }
+        return pcm
     }
 }
 
@@ -116,10 +128,6 @@ final class VLCContinuousSpeechTranscriber: NSObject, SFSpeechRecognizerDelegate
     private var isRestartScheduled = false
     private var generation = 0
     private var consecutiveErrors = 0
-    private let pcmFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                          sampleRate: 16000,
-                                          channels: 1,
-                                          interleaved: false)
 
     /// Live transcription of everything recognized so far (grows over time).
     var onText: ((String) -> Void)?
@@ -132,8 +140,7 @@ final class VLCContinuousSpeechTranscriber: NSObject, SFSpeechRecognizerDelegate
     }
 
     /// Asks for the speech-recognition permission once; the completion runs
-    /// on the main queue. On-device recognition from a file still requires
-    /// the user to grant this permission and the Info.plist description.
+    /// on the main queue.
     static func requestAuthorization(_ completion: @escaping (Bool) -> Void) {
         SFSpeechRecognizer.requestAuthorization { status in
             DispatchQueue.main.async {
@@ -194,44 +201,8 @@ final class VLCContinuousSpeechTranscriber: NSObject, SFSpeechRecognizerDelegate
         }
     }
 
-    /// Converts a 16-bit mono PCM sample buffer from AVAssetReader into the
-    /// float32 format the speech request expects.
-    func append(_ sampleBuffer: CMSampleBuffer) {
-        guard let request = request, let pcm = pcmBuffer(from: sampleBuffer) else {
-            return
-        }
-        request.append(pcm)
-    }
-
-    private func pcmBuffer(from sampleBuffer: CMSampleBuffer) -> AVAudioPCMBuffer? {
-        let frameCount = CMSampleBufferGetNumSamples(sampleBuffer)
-        /* AVAudioFormat has a failable initializer, hence the optional property. */
-        guard let format = pcmFormat, frameCount > 0,
-              let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)),
-              let channel = pcm.floatChannelData?[0],
-              let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
-            return nil
-        }
-        pcm.frameLength = AVAudioFrameCount(frameCount)
-        let byteCount = CMBlockBufferGetDataLength(blockBuffer)
-        let expected = frameCount * 2
-        guard byteCount >= expected else {
-            return nil
-        }
-        var samples = [Int16](repeating: 0, count: frameCount)
-        let status = samples.withUnsafeMutableBytes { raw -> OSStatus in
-            guard let base = raw.baseAddress else {
-                return -1
-            }
-            return CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0, dataLength: expected, destination: base)
-        }
-        guard status == noErr else {
-            return nil
-        }
-        for index in 0..<frameCount {
-            channel[index] = Float(samples[index]) / 32768.0
-        }
-        return pcm
+    func append(_ buffer: AVAudioPCMBuffer) {
+        request?.append(buffer)
     }
 
     func stop() {

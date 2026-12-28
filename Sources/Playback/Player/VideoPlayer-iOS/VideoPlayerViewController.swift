@@ -551,6 +551,7 @@ class VideoPlayerViewController: PlayerViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        layoutAutoSubtitleOverlay()
         let interfaceAreaFrame = interfaceAreaLayoutGuide.layoutFrame
         topBottomBackgroundGradientLayer.frame = interfaceAreaFrame
         let height = view.bounds.height
@@ -873,18 +874,29 @@ class VideoPlayerViewController: PlayerViewController {
     }
 
     private func setupAutoSubtitleConstraints() {
-        let storedOffset = UserDefaults.standard.object(forKey: kVLCSettingAutoSubtitleTranslationBottomOffset) as? Double
-        let bottomOffset = CGFloat(storedOffset ?? 96)
-
+        /* The overlay is positioned manually in layoutAutoSubtitleOverlay();
+         * only the bubble button uses Auto Layout. */
         NSLayoutConstraint.activate([
-            autoSubtitleOverlay.leadingAnchor.constraint(equalTo: videoAreaLayoutGuide.leadingAnchor, constant: 24),
-            autoSubtitleOverlay.trailingAnchor.constraint(equalTo: videoAreaLayoutGuide.trailingAnchor, constant: -24),
-            autoSubtitleOverlay.bottomAnchor.constraint(equalTo: videoAreaLayoutGuide.bottomAnchor, constant: -bottomOffset),
             autoSubtitleButton.trailingAnchor.constraint(equalTo: videoAreaLayoutGuide.trailingAnchor, constant: -12),
             autoSubtitleButton.centerYAnchor.constraint(equalTo: videoAreaLayoutGuide.centerYAnchor, constant: 40),
             autoSubtitleButton.widthAnchor.constraint(equalToConstant: 44),
             autoSubtitleButton.heightAnchor.constraint(equalToConstant: 44)
         ])
+    }
+
+    private func layoutAutoSubtitleOverlay() {
+        let guideFrame = videoAreaLayoutGuide.layoutFrame
+        guard guideFrame.width > 0 else {
+            return
+        }
+        let storedOffset = UserDefaults.standard.object(forKey: kVLCSettingAutoSubtitleTranslationBottomOffset) as? Double
+        let bottomOffset = CGFloat(storedOffset ?? 96)
+        let width = max(guideFrame.width - 48, 100)
+        let height = autoSubtitleOverlay.heightThatFits(width: width)
+        autoSubtitleOverlay.frame = CGRect(x: guideFrame.minX + 24,
+                                           y: guideFrame.maxY - bottomOffset - height,
+                                           width: width,
+                                           height: height)
     }
 
     // MARK: - Translated subtitles

@@ -121,6 +121,13 @@ final class VLCAutoSubtitleLoader {
         if let utf8 = String(data: data, encoding: .utf8) {
             return utf8
         }
+        /* UTF-16 (with BOM) is common for subtitles exported on Windows. */
+        let head = [UInt8](data.prefix(2))
+        if head.count == 2 && ((head[0] == 0xFF && head[1] == 0xFE) || (head[0] == 0xFE && head[1] == 0xFF)) {
+            if let utf16 = String(data: data, encoding: .utf16) {
+                return utf16
+            }
+        }
         let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
             CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         if let gb = String(data: data, encoding: gb18030) {
@@ -434,40 +441,42 @@ final class VLCTranslatedSubtitleOverlayView: UIView {
     private let label = UILabel()
     private var lastKey = ""
 
+    /* Frame-based on purpose: the player positions this view manually in
+     * viewDidLayoutSubviews, which is reliable on every device, unlike an
+     * Auto Layout height derived from the label's intrinsic content size. */
     override init(frame: CGRect) {
         super.init(frame: frame)
-        translatesAutoresizingMaskIntoConstraints = false
         isUserInteractionEnabled = false
         isHidden = true
         backgroundColor = .clear
 
-        container.translatesAutoresizingMaskIntoConstraints = false
         container.backgroundColor = UIColor.black.withAlphaComponent(0.45)
         container.layer.cornerRadius = 8
         container.layer.masksToBounds = true
         addSubview(container)
 
-        label.translatesAutoresizingMaskIntoConstraints = false
         label.font = UIFont.systemFont(ofSize: 19, weight: .semibold)
         label.textColor = .white
         label.textAlignment = .center
         label.numberOfLines = 0
         container.addSubview(label)
-
-        NSLayoutConstraint.activate([
-            container.leadingAnchor.constraint(equalTo: leadingAnchor),
-            container.trailingAnchor.constraint(equalTo: trailingAnchor),
-            container.topAnchor.constraint(equalTo: topAnchor),
-            container.bottomAnchor.constraint(equalTo: bottomAnchor),
-            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
-            label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
-            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 5),
-            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -5)
-        ])
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        container.frame = bounds
+        label.frame = bounds.insetBy(dx: 10, dy: 5)
+    }
+
+    /// Height needed to show the current text at `width`.
+    func heightThatFits(width: CGFloat) -> CGFloat {
+        let size = label.sizeThatFits(CGSize(width: max(width - 20, 1),
+                                            height: .greatestFiniteMagnitude))
+        return size.height + 10
     }
 
     func update(primary: String?, secondary: String?) {
@@ -479,6 +488,7 @@ final class VLCTranslatedSubtitleOverlayView: UIView {
             label.attributedText = nil
             isHidden = true
             lastKey = ""
+            superview?.setNeedsLayout()
             return
         }
 
@@ -491,10 +501,12 @@ final class VLCTranslatedSubtitleOverlayView: UIView {
         superview?.bringSubviewToFront(self)
 
         if secondaryText.isEmpty {
+            label.attributedText = nil
             label.text = primaryText
             label.font = UIFont.systemFont(ofSize: 19, weight: .semibold)
             label.textColor = .white
         } else if primaryText.isEmpty {
+            label.attributedText = nil
             label.text = secondaryText
             label.font = UIFont.systemFont(ofSize: 15, weight: .regular)
             label.textColor = UIColor.white.withAlphaComponent(0.9)
@@ -508,11 +520,9 @@ final class VLCTranslatedSubtitleOverlayView: UIView {
                 attributes: [.font: UIFont.systemFont(ofSize: 14, weight: .regular),
                              .foregroundColor: UIColor.white.withAlphaComponent(0.82)]))
             label.attributedText = attributed
-            isHidden = false
-            return
         }
-        label.attributedText = nil
         isHidden = false
+        superview?.setNeedsLayout()
     }
 }
 
@@ -547,12 +557,14 @@ final class VLCAutoSubtitleSession {
 
     // MARK: Speech recognition state (phase 2)
 
-    private var asrReader: VLCAudioTrackReader?
+    private var audioCapture: VLCAppAudioCapture?
     private var asrTranscriber: VLCContinuousSpeechTranscriber?
     private var asrPartialText = ""
     private var asrDisplayChinese: String?
     private var asrLastSentence: String?
-    private var lastFedTime: TimeInterval?
+    private var asrFedBuffers = 0
+    private var lastPlaybackTime: TimeInterval?
+    private var asrStatus = "未启动"
     private var speechPermission: Bool?
     private var speechPermissionAsked = false
     private var asrUnavailable = false
@@ -635,12 +647,11 @@ final class VLCAutoSubtitleSession {
         if state == .unavailable, !asrSuppressed {
             lines.append("语音识别：授权" + permissionText())
             lines.append("语音识别：引擎" + (asrUnavailable ? "不可用" : "就绪"))
-            if let fed = lastFedTime {
-                lines.append(String(format: "语音识别：已投喂到 %.1f 秒", fed))
-            }
+            lines.append("音频采集：" + asrStatus)
+            lines.append("已收音频缓冲：\(asrFedBuffers)")
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
         }
-        return lines.joined(separator: "\n") + "\n版本：v6"
+        return lines.joined(separator: "\n") + "\n版本：v7"
     }
 
     /// True when translation is switched on but cannot work at all, so the UI
@@ -654,7 +665,7 @@ final class VLCAutoSubtitleSession {
                 return true
             }
             /* Audio has been fed for a while yet nothing was recognized. */
-            if lastFedTime != nil && asrPartialText.isEmpty {
+            if asrFedBuffers > 0 && asrPartialText.isEmpty {
                 return true
             }
             return false
@@ -706,7 +717,7 @@ final class VLCAutoSubtitleSession {
             }
             return
         }
-        if loadedMediaURL != mediaURL {
+        if loadedMediaURL?.path != mediaURL.path {
             load(mediaURL)
         }
         guard state == .ready, !cues.isEmpty else {
@@ -776,7 +787,7 @@ final class VLCAutoSubtitleSession {
 
     // MARK: Speech recognition (embedded or missing subtitles)
 
-    /// Feeds the audio track to the recognizer in sync with playback.
+    /// Keeps the app-audio capture and recognizer running in sync with playback.
     private func pumpSpeechRecognition(mediaURL: URL) {
         guard !asrSuppressed, !asrUnavailable else {
             if hintText == nil {
@@ -786,37 +797,25 @@ final class VLCAutoSubtitleSession {
         }
         let time = timeProvider?() ?? 0
 
-        /* Seek detection: a rewind or a big jump means both the audio reader
-         * and the recognizer must be rebuilt from the new position. */
-        if let fed = lastFedTime, time < fed - 1.0 || time > fed + 3.0 {
+        /* Seek detection: a rewind or a big jump means the recognizer must be
+         * restarted so its accumulated text starts from the new position. */
+        if let previous = lastPlaybackTime, time < previous - 1.0 || time > previous + 3.0 {
             asrPartialText = ""
             asrDisplayChinese = nil
-            _ = asrReader?.restart(from: time)
             asrTranscriber?.start()
-            lastFedTime = time
         }
+        lastPlaybackTime = time
 
-        if asrReader == nil {
-            startSpeechPipeline(mediaURL: mediaURL, at: time)
-        }
-        guard let reader = asrReader else {
-            return
-        }
-
-        let buffers = reader.read(through: time)
-        guard !buffers.isEmpty else {
-            return
-        }
-        lastFedTime = time
-        for buffer in buffers {
-            asrTranscriber?.append(buffer)
+        if audioCapture == nil {
+            startSpeechPipeline()
         }
     }
 
-    private func startSpeechPipeline(mediaURL: URL, at time: TimeInterval) {
+    private func startSpeechPipeline() {
         if let granted = speechPermission {
             guard granted else {
                 asrUnavailable = true
+                asrStatus = "语音识别授权被拒绝"
                 return
             }
         } else {
@@ -825,6 +824,7 @@ final class VLCAutoSubtitleSession {
                 return
             }
             speechPermissionAsked = true
+            asrStatus = "等待语音识别授权…"
             VLCContinuousSpeechTranscriber.requestAuthorization { [weak self] granted in
                 self?.speechPermissionAsked = false
                 self?.speechPermission = granted
@@ -832,15 +832,22 @@ final class VLCAutoSubtitleSession {
             return
         }
         ensureTranscriber()
-        let reader = VLCAudioTrackReader(url: mediaURL)
-        guard VLCAudioTrackReader.hasAudioTrack(at: mediaURL),
-              reader.restart(from: time) else {
+        let capture = VLCAppAudioCapture()
+        capture.onBuffer = { [weak self] pcm in
+            self?.asrFedBuffers += 1
+            self?.asrTranscriber?.append(pcm)
+        }
+        capture.onStatus = { [weak self] status in
+            self?.asrStatus = status
+        }
+        guard capture.isAvailable else {
             asrUnavailable = true
+            asrStatus = "设备不支持音频采集"
             return
         }
-        asrReader = reader
+        audioCapture = capture
         asrTranscriber?.start()
-        lastFedTime = time
+        capture.start()
     }
 
     private func ensureTranscriber() {
@@ -904,14 +911,16 @@ final class VLCAutoSubtitleSession {
     }
 
     private func teardownSpeech() {
-        asrReader?.cancel()
-        asrReader = nil
+        audioCapture?.stop()
+        audioCapture = nil
         asrTranscriber?.stop()
         asrTranscriber = nil
         asrPartialText = ""
         asrDisplayChinese = nil
         asrLastSentence = nil
-        lastFedTime = nil
+        asrFedBuffers = 0
+        lastPlaybackTime = nil
+        asrStatus = "未启动"
         asrUnavailable = false
         speechPermissionAsked = false
     }
