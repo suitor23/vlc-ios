@@ -177,17 +177,14 @@ class VideoPlayerViewController: PlayerViewController {
         return session
     }()
 
+    /// Lives in the bottom-left control group next to the rotation-lock and
+    /// subtitle buttons, so it follows the controls' show/hide behaviour.
     private lazy var autoSubtitleButton: UIButton = {
         let button = UIButton(type: .system)
-        button.translatesAutoresizingMaskIntoConstraints = false
         button.tintColor = .white
-        button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
-        button.layer.cornerRadius = 22
         button.setImage(UIImage(systemName: "character.bubble"), for: .normal)
         button.accessibilityLabel = NSLocalizedString("Translated subtitles", comment: "")
         button.addTarget(self, action: #selector(toggleAutoSubtitleTranslation), for: .touchUpInside)
-        /* No gesture recognizers here: the player already owns long press
-         * (speed-up) and double tap (skip) on the whole screen. */
         return button
     }()
 
@@ -746,7 +743,8 @@ class VideoPlayerViewController: PlayerViewController {
         /* The subtitle overlay must sit above every player panel, otherwise the
          * controls container hides it. It never intercepts touches. */
         view.addSubview(autoSubtitleOverlay)
-        view.addSubview(autoSubtitleButton)
+        /* The bubble joins the bottom-left group (rotation lock, subtitle). */
+        videoPlayerControls.leftControls.addArrangedSubview(autoSubtitleButton)
         updateAutoSubtitleButton()
     }
 
@@ -870,18 +868,6 @@ class VideoPlayerViewController: PlayerViewController {
         setupStatusLabelConstraints()
         setupConeLoadingViewConstraints()
         setupLongPressPlaybackSpeedConstraints()
-        setupAutoSubtitleConstraints()
-    }
-
-    private func setupAutoSubtitleConstraints() {
-        /* The overlay is positioned manually in layoutAutoSubtitleOverlay();
-         * only the bubble button uses Auto Layout. */
-        NSLayoutConstraint.activate([
-            autoSubtitleButton.trailingAnchor.constraint(equalTo: videoAreaLayoutGuide.trailingAnchor, constant: -12),
-            autoSubtitleButton.centerYAnchor.constraint(equalTo: videoAreaLayoutGuide.centerYAnchor, constant: 40),
-            autoSubtitleButton.widthAnchor.constraint(equalToConstant: 44),
-            autoSubtitleButton.heightAnchor.constraint(equalToConstant: 44)
-        ])
     }
 
     private func layoutAutoSubtitleOverlay() {
@@ -905,12 +891,7 @@ class VideoPlayerViewController: PlayerViewController {
         autoSubtitleSession.isEnabled.toggle()
         updateAutoSubtitleButton()
         showSubtitleDebugLabel()
-        /* Brief red flash proves the tap reached this handler at all. */
-        autoSubtitleButton.backgroundColor = .systemRed
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            self?.updateAutoSubtitleButton()
-        }
-        /* When the switch is on but translation is impossible, explain why in
+        /* When the switch is on but recognition is impossible, explain why in
          * an alert so the feature never looks dead. */
         if autoSubtitleSession.shouldExplain {
             showAutoSubtitleDiagnostics()
@@ -970,7 +951,6 @@ class VideoPlayerViewController: PlayerViewController {
         let enabled = autoSubtitleSession.isEnabled
         autoSubtitleButton.setImage(UIImage(systemName: enabled ? "character.bubble.fill" : "character.bubble"),
                                     for: .normal)
-        autoSubtitleButton.backgroundColor = UIColor.black.withAlphaComponent(enabled ? 0.6 : 0.3)
         autoSubtitleButton.tintColor = enabled ? PresentationTheme.current.colors.orangeUI : .white
     }
 
