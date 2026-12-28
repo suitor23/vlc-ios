@@ -537,6 +537,7 @@ final class VLCAutoSubtitleSession {
     private var isRequesting = false
     private var currentIndex: Int?
     private var loadedMediaURL: URL?
+    private var loadedSubtitleURL: URL?
     private var timer: Timer?
     private var state: State = .idle
     private var hintText: String?
@@ -598,39 +599,64 @@ final class VLCAutoSubtitleSession {
         teardownSpeech()
     }
 
-    /// Called when the user taps the toggle: if the feature is on but there is
-    /// nothing to translate, briefly say why instead of staying silent.
+    /// Called when the user taps the toggle: flips the switch, then shows a
+    /// short live diagnostic so a silent overlay can always be explained.
     func flashStatusHint() {
-        guard isEnabled else {
-            showStatusHint("字幕翻译已关闭")
-            return
+        showStatusHint(debugSummary())
+    }
+
+    /// Human-readable snapshot of everything the pipeline knows right now.
+    func debugSummary() -> String {
+        var lines: [String] = []
+        lines.append(isEnabled ? "字幕翻译：开" : "字幕翻译：关（再点一下开启）")
+        if let url = mediaURLProvider?() {
+            lines.append((url.isFileURL ? "媒体：本地 " : "媒体：网络，暂不支持 ") + url.lastPathComponent)
+        } else {
+            lines.append("媒体：未播放")
         }
-        let text: String?
         switch state {
-        case .ready:
-            text = nil
         case .idle:
-            text = "正在加载字幕…"
+            lines.append("外挂字幕：未加载")
+        case .ready:
+            lines.append("外挂字幕：英文 \(cues.count) 条")
         case .unavailable:
             if asrSuppressed {
-                text = "字幕已是中文，无需翻译"
-            } else if asrUnavailable {
-                text = "语音识别不可用"
+                lines.append("外挂字幕：中文，跳过翻译")
+            } else if let subtitle = loadedSubtitleURL {
+                lines.append("外挂字幕：解析失败 \(subtitle.lastPathComponent)")
             } else {
-                text = "无英文字幕，改用语音识别…"
+                lines.append("外挂字幕：同目录未找到")
             }
         }
-        guard let hint = text else {
-            return
+        let time = timeProvider?() ?? 0
+        lines.append(String(format: "播放时间：%.1f 秒", time))
+        if state == .unavailable, !asrSuppressed {
+            lines.append("语音识别：授权" + permissionText())
+            lines.append("语音识别：引擎" + (asrUnavailable ? "不可用" : "就绪"))
+            if let fed = lastFedTime {
+                lines.append(String(format: "语音识别：已投喂到 %.1f 秒", fed))
+            }
+            lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
         }
-        showStatusHint(hint)
+        return lines.joined(separator: "\n")
+    }
+
+    private func permissionText() -> String {
+        switch speechPermission {
+        case .none:
+            return "未询问"
+        case .some(true):
+            return "已允许"
+        case .some(false):
+            return "被拒绝"
+        }
     }
 
     private func showStatusHint(_ hint: String) {
         hintTimer?.invalidate()
         hintText = hint
         overlay?.update(primary: hint, secondary: nil)
-        let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
+        let timer = Timer(timeInterval: 8, repeats: false) { [weak self] _ in
             guard let self = self else {
                 return
             }
@@ -698,6 +724,7 @@ final class VLCAutoSubtitleSession {
         requestQueue = []
         currentIndex = nil
         loadedMediaURL = nil
+        loadedSubtitleURL = nil
         state = .idle
         asrSuppressed = false
         clearStatusHint()
@@ -713,6 +740,7 @@ final class VLCAutoSubtitleSession {
             state = .unavailable
             return
         }
+        loadedSubtitleURL = subtitleURL
         let parsed = VLCAutoSubtitleLoader.cues(from: subtitleURL)
         guard !parsed.isEmpty, !VLCAutoSubtitleLoader.looksChinese(parsed) else {
             /* An explicit Chinese subtitle needs no translation; running the
@@ -841,6 +869,9 @@ final class VLCAutoSubtitleSession {
     /// Chinese translation of the last complete sentence on top, the English
     /// words currently being recognized underneath.
     private func refreshSpeechOverlay() {
+        guard hintText == nil else {
+            return
+        }
         var english = asrPartialText
         if let end = english.rangeOfCharacter(from: CharacterSet(charactersIn: ".?!"), options: .backwards) {
             english = String(english[end.upperBound...])
@@ -966,6 +997,10 @@ final class VLCAutoSubtitleSession {
     // MARK: Rendering
 
     private func refreshOverlay(for index: Int) {
+        /* Keep a diagnostic hint readable for its few seconds of life. */
+        guard hintText == nil else {
+            return
+        }
         let source = showsSourceText ? cues[index].text : nil
         if let translated = translations[index] {
             overlay?.update(primary: translated, secondary: source)
