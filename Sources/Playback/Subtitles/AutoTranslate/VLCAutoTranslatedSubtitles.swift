@@ -88,7 +88,10 @@ final class VLCAutoSubtitleLoader {
             }
         }
 
-        return markerMatch ?? exactMatch
+        /* An exact-name subtitle wins: if it is Chinese the video already has
+         * proper subtitles (nothing to translate), otherwise it is the
+         * natural translation source. */
+        return exactMatch ?? markerMatch
     }
 
     static func cues(from url: URL) -> [VLCSubtitleCue] {
@@ -175,8 +178,14 @@ final class VLCAutoSubtitleLoader {
         guard parts.count >= 2 else {
             return nil
         }
+        /* Trim before splitting: the text after "-->" starts with a space,
+         * and VTT cue settings follow the end time. Without trimming, the
+         * split yielded an empty leading component and every cue was
+         * dropped — no subtitle ever parsed. */
+        let endRaw = parts[1].trimmingCharacters(in: .whitespaces)
+        let endToken = endRaw.components(separatedBy: " ").first ?? endRaw
         guard let start = parseTime(parts[0]),
-              let end = parseTime(parts[1].components(separatedBy: " ").first ?? parts[1]) else {
+              let end = parseTime(endToken) else {
             return nil
         }
         return (start, end)
@@ -229,6 +238,9 @@ final class VLCBingTranslator {
     private var tokens: Tokens?
     private var isRefreshing = false
     private let session: URLSession
+
+    /// Human-readable reason of the most recent failure, for diagnostics.
+    private(set) var lastError: String?
 
     private static let userAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -347,6 +359,7 @@ final class VLCBingTranslator {
             guard let data = data,
                   let html = String(data: data, encoding: .utf8),
                   let parsed = VLCBingTranslator.parseTokens(from: html) else {
+                self.lastError = "令牌页获取/解析失败"
                 completion(false)
                 return
             }
@@ -413,13 +426,16 @@ final class VLCBingTranslator {
         request.setValue("https://cn.bing.com/translator", forHTTPHeaderField: "Referer")
         request.httpBody = body.joined(separator: "&").data(using: .utf8)
 
-        session.dataTask(with: request) { data, _, _ in
-            guard let data = data,
+        session.dataTask(with: request) { [weak self] data, response, _ in
+            guard let self = self,
+                  let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
                   let first = json.first,
                   let translations = first["translations"] as? [[String: Any]],
                   let entry = translations.first,
                   let translated = entry["text"] as? String else {
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                self?.lastError = "翻译接口失败（HTTP \(status)）"
                 completion(nil)
                 return
             }
@@ -572,6 +588,7 @@ final class VLCAutoSubtitleSession {
     private var asrCutOffset = 0
     private var asrTranslateOK = 0
     private var asrTranslateFail = 0
+    private var asrTranslateLastError: String?
     private var captureRetryTimer: Timer?
     private var captureRetryCount = 0
     private var speechPermission: Bool?
@@ -661,7 +678,10 @@ final class VLCAutoSubtitleSession {
             lines.append("识别文本：" + (asrPartialText.isEmpty ? "尚无" : "\(asrPartialText.count) 字符"))
             lines.append("翻译：成功 \(asrTranslateOK) 句 / 失败 \(asrTranslateFail) 次")
         }
-        return lines.joined(separator: "\n") + "\n版本：v10"
+        if let lastError = asrTranslateLastError {
+            lines.append("翻译末次错误：" + lastError)
+        }
+        return lines.joined(separator: "\n") + "\n版本：v11"
     }
 
     /// True when translation is switched on but cannot work at all, so the UI
@@ -973,6 +993,7 @@ final class VLCAutoSubtitleSession {
             let chinese = results.first ?? ""
             if chinese.isEmpty {
                 self.asrTranslateFail += 1
+                self.asrTranslateLastError = self.translator.lastError
             } else {
                 self.asrTranslateOK += 1
                 self.asrDisplayChinese = chinese
@@ -1012,6 +1033,7 @@ final class VLCAutoSubtitleSession {
         asrCutOffset = 0
         asrTranslateOK = 0
         asrTranslateFail = 0
+        asrTranslateLastError = nil
         lastPlaybackTime = nil
         asrStatus = "未启动"
         asrUnavailable = false
@@ -1107,6 +1129,7 @@ final class VLCAutoSubtitleSession {
                     for index in batch {
                         self.failed.insert(index)
                     }
+                    self.asrTranslateLastError = self.translator.lastError
                 }
                 if let active = self.currentIndex {
                     self.refreshOverlay(for: active)
