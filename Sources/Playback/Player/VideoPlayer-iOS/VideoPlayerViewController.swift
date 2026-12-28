@@ -164,10 +164,10 @@ class VideoPlayerViewController: PlayerViewController {
     private lazy var autoSubtitleSession: VLCAutoSubtitleSession = {
         let session = VLCAutoSubtitleSession(overlay: autoSubtitleOverlay)
         session.timeProvider = { [weak self] in
-            guard let self = self else {
+            guard let self = self, let time = self.playbackService.playedTime() else {
                 return 0
             }
-            return (self.playbackService.playedTime?.value?.doubleValue ?? 0) / 1000.0
+            return time.value.doubleValue / 1000.0
         }
         session.mediaURLProvider = { [weak self] in
             self?.playbackService.currentlyPlayingMedia?.url
@@ -521,12 +521,6 @@ class VideoPlayerViewController: PlayerViewController {
         autoSubtitleSession.start()
     }
 
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        autoSubtitleSession.stop()
-        autoSubtitleOverlay.update(primary: nil, secondary: nil)
-    }
-
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
 
@@ -635,6 +629,8 @@ class VideoPlayerViewController: PlayerViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        autoSubtitleSession.stop()
+        autoSubtitleOverlay.update(primary: nil, secondary: nil)
         if playbackService.videoOutputView == videoOutputView && !playbackService.isPlayingOnExternalScreen() {
             playbackService.videoOutputView = nil
         }
